@@ -659,3 +659,12 @@ with a shared `CopyLabelState` whose `take_copy` reports a click on the
 glyph or Enter/Space while focused; the app does the copying. Built on
 `EditableLabel`'s display mode and theme values, with no new theme type.
 Additive, released as 0.12.1.
+
+## 2026-11-21 21:11 EST — Label wrapping, clipping and measuring (plan 20261121_01_LABEL_WRAP_PLAN)
+
+New planned work, asked for by the owner's brief for libbglui (highbay-nx):
+`Label` gains `wrap: LabelWrap` (`None` default, `Word` wrapped by
+`text_area::wrap_text`), `max_lines` with an ellipsis on the last visible
+line, clipping to the rect, and `measure` on the single-line metrics. The
+default label draws as before. Released as 0.13.0 (a minor bump: `Label`
+gains public fields and is not `#[non_exhaustive]`, Rule 5.4).
