@@ -1294,3 +1294,20 @@ text except the version in section 10 and the test counts in 11.
 2. **10:** the crate is 0.12.1, additive.
 3. **11:** `tests/copy_label.rs` adds 8 integration tests, one of them
    through a `ModalDialog`'s content.
+
+## Amendment — 2026-11-21 21:19 EST: Label wrapping, clipping and measuring (sections 6.1, 10, 11)
+
+Plan `20261121_01_LABEL_WRAP_PLAN`, released as 0.13.0. It replaces the text of
+section 6.1 that describes `Label` as one line, unwrapped and unclipped. The
+`Label` fields are now `wrap: LabelWrap` (`None` by default, or `Word`,
+which wraps at spaces with `text_area::wrap_text` and splits a word too long for
+a line) and `max_lines: Option<usize>`. Setters: `with_wrap`, `with_max_lines`.
+With either option set, the text is drawn in lines one line step (font size
+times 1.3) apart, centred vertically, each aligned by its own width. Lines the
+rect's height has no room for are left out, and when lines are dropped the last
+visible line ends in "…". `shown_lines(max_width, ctx)` gives the lines and
+`measure(max_width, ctx) -> (width, height)` the laid-out size with 4 px padding
+each side. With neither option set, `Label` draws one line as before.
+Section 10: the struct gains two fields, so a struct literal of `Label` breaks
+(0.13.0, minor under Rule 5.4); `Label::new` callers are unaffected. Section 11:
+`tests/label_wrap.rs` (9 headless tests).
