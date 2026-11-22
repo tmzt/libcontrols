@@ -14,7 +14,45 @@ use crate::flags::{NodeFlags, NodeState};
 use crate::handle::{ControlHandle, ReadValue};
 use crate::rect::{Rect, TextAlign};
 use crate::ring::{GlowRingStyle, draw_glowing_ring};
+use crate::text_area::wrap_text;
 use crate::traits::{DrawContext, DrawControl};
+
+/// Horizontal padding on each side of a label's text, drawn and measured.
+const PAD_H: f32 = 4.0;
+
+/// The ellipsis that ends a line cut to fit.
+const ELLIPSIS: char = '\u{2026}';
+
+/// How a `Label` breaks its text into lines.
+///
+/// `None` is one line that runs past the width, as a label always did.
+/// `Word` wraps at spaces within the width (`text_area::wrap_text`) and
+/// splits a word too long for a line at character boundaries.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LabelWrap {
+    /// One line, not wrapped (default).
+    #[default]
+    None,
+    /// Wrapped at spaces within the label's width.
+    Word,
+}
+
+/// Cut `line` so that it, trailing spaces trimmed, plus "…" fits in `max`.
+fn ellipsize(line: &str, max: f32, measure: impl Fn(&str) -> f32) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut n = chars.len();
+    loop {
+        let mut cut: String = chars[..n].iter().collect();
+        let kept = cut.trim_end().len();
+        cut.truncate(kept);
+        cut.push(ELLIPSIS);
+        if n == 0 || measure(&cut) <= max {
+            return cut;
+        }
+        n -= 1;
+    }
+}
 
 /// Mutable runtime state for a basic text label.
 #[derive(Debug)]
@@ -78,6 +116,11 @@ pub struct Label {
     pub corner_radius: Option<f32>,
     /// Optional custom glow ring style.
     pub glow_style: Option<GlowRingStyle>,
+    /// How the text breaks into lines (default `LabelWrap::None`).
+    pub wrap: LabelWrap,
+    /// Most lines shown, `None` for no limit. A label with a limit or a
+    /// wrap is laid out in lines (see `shown_lines`); `Some(0)` shows one.
+    pub max_lines: Option<usize>,
 }
 
 impl Label {
@@ -92,6 +135,8 @@ impl Label {
             bg_color: None,
             corner_radius: None,
             glow_style: None,
+            wrap: LabelWrap::None,
+            max_lines: None,
         }
     }
 
@@ -155,6 +200,92 @@ impl Label {
         self
     }
 
+    /// Set how the text wraps (`LabelWrap::Word` wraps at spaces).
+    pub fn with_wrap(mut self, wrap: LabelWrap) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    /// Show at most `max_lines` lines, the last ending in "…" when text is
+    /// left out. `0` shows one line.
+    pub fn with_max_lines(mut self, max_lines: usize) -> Self {
+        self.max_lines = Some(max_lines);
+        self
+    }
+
+    /// The lines `draw` shows for an outer width `max_width`, before the
+    /// rect's height clips them. Each line is trimmed and, if cut, ends in
+    /// "…". Empty text is one empty line.
+    pub fn shown_lines(&self, max_width: f32, ctx: &DrawContext) -> Vec<String> {
+        let font_size = ctx.font_size(self.font_size);
+        self.layout(&self.text(), max_width, ctx, font_size, None)
+    }
+
+    /// `(width, height)` of the text laid out for an outer width
+    /// `max_width`: the widest line plus its padding, and one line step
+    /// (`font_size * LINE_BOX_RATIO`) per line. The lines are those
+    /// `shown_lines` gives for the same width.
+    pub fn measure(&self, max_width: f32, ctx: &DrawContext) -> (f32, f32) {
+        let font_size = ctx.font_size(self.font_size);
+        let lines = self.layout(&self.text(), max_width, ctx, font_size, None);
+        let widest = lines
+            .iter()
+            .map(|line| ctx.text_advance(line, font_size))
+            .fold(0.0f32, f32::max);
+        let step = font_size * LINE_BOX_RATIO;
+        (widest + 2.0 * PAD_H, lines.len() as f32 * step)
+    }
+
+    /// Whether the text takes the line layout rather than the one-line draw.
+    fn is_multiline(&self) -> bool {
+        self.wrap == LabelWrap::Word || self.max_lines.is_some()
+    }
+
+    /// The lines of `text` for an outer width `max_width`: at most `rows`
+    /// lines (if given) and `max_lines`, the last of a cut text and any
+    /// line wider than the inner width ending in "…".
+    fn layout(
+        &self,
+        text: &str,
+        max_width: f32,
+        ctx: &DrawContext,
+        font_size: f32,
+        rows: Option<usize>,
+    ) -> Vec<String> {
+        if !self.is_multiline() {
+            return vec![text.to_owned()];
+        }
+        let inner = max_width - 2.0 * PAD_H;
+        let measure = |s: &str| ctx.text_advance(s, font_size);
+
+        let mut lines: Vec<String> = match self.wrap {
+            LabelWrap::Word => wrap_text(text, inner, measure)
+                .iter()
+                .map(|line| text[line.start..line.end].to_owned())
+                .collect(),
+            LabelWrap::None => text.split('\n').map(str::to_owned).collect(),
+        };
+        for line in &mut lines {
+            let kept = line.trim_end().len();
+            line.truncate(kept);
+        }
+
+        let limit = rows
+            .unwrap_or(usize::MAX)
+            .min(self.max_lines.map_or(usize::MAX, |n| n.max(1)))
+            .max(1);
+        let cut = lines.len() > limit;
+        lines.truncate(limit);
+        let last = lines.len() - 1;
+        for (i, line) in lines.iter_mut().enumerate() {
+            let too_wide = inner > 0.0 && measure(line) > inner;
+            if (cut && i == last) || too_wide {
+                *line = ellipsize(line, inner, measure);
+            }
+        }
+        lines
+    }
+
     /// Obtain a borrowed handle to inspect the label's value.
     pub fn handle(&self) -> ControlHandle<'_, Self> {
         ControlHandle::new(self)
@@ -183,18 +314,39 @@ impl DrawControl for Label {
             });
         }
 
-        let text_advance = ctx.text_advance(&text, font_size);
-        let line_box_h = font_size * LINE_BOX_RATIO;
-        let pad_h = 4.0f32;
+        if self.is_multiline() {
+            // One line step per line, the block centred in the rect; lines
+            // the rect's height has no room for are left out.
+            let step = font_size * LINE_BOX_RATIO;
+            let rows = ((self.rect.h / step).floor() as usize).max(1);
+            let lines = self.layout(&text, self.rect.w, ctx, font_size, Some(rows));
+            let top = self.rect.y + (self.rect.h - lines.len() as f32 * step) * 0.5;
+            for (i, line) in lines.iter().enumerate() {
+                if line.is_empty() {
+                    continue;
+                }
+                let width = ctx.text_advance(line, font_size);
+                let pen_x = match self.align {
+                    TextAlign::Left => self.rect.x + PAD_H,
+                    TextAlign::Center => self.rect.x + (self.rect.w - width) * 0.5,
+                    TextAlign::Right => self.rect.x + self.rect.w - PAD_H - width,
+                };
+                let pen_y = top + i as f32 * step;
+                ctx.draw_text(list, line, [pen_x, pen_y], font_size, text_color);
+            }
+        } else {
+            let text_advance = ctx.text_advance(&text, font_size);
+            let line_box_h = font_size * LINE_BOX_RATIO;
 
-        let pen_x = match self.align {
-            TextAlign::Left => self.rect.x + pad_h,
-            TextAlign::Center => self.rect.x + (self.rect.w - text_advance) * 0.5,
-            TextAlign::Right => self.rect.x + self.rect.w - pad_h - text_advance,
-        };
-        let pen_y = self.rect.y + (self.rect.h - line_box_h) * 0.5;
+            let pen_x = match self.align {
+                TextAlign::Left => self.rect.x + PAD_H,
+                TextAlign::Center => self.rect.x + (self.rect.w - text_advance) * 0.5,
+                TextAlign::Right => self.rect.x + self.rect.w - PAD_H - text_advance,
+            };
+            let pen_y = self.rect.y + (self.rect.h - line_box_h) * 0.5;
 
-        ctx.draw_text(list, &text, [pen_x, pen_y], font_size, text_color);
+            ctx.draw_text(list, &text, [pen_x, pen_y], font_size, text_color);
+        }
 
         if self.is_active() || ctx.state.contains(NodeState::FOCUSED) {
             let style = self.glow_style.unwrap_or_default();

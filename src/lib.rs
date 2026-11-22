@@ -64,7 +64,7 @@ pub use fling::{
     Boundaries, FlingEvent, FlingOptions, FlingProfile, FlingStop, SkipMapping, SpeedFit,
 };
 pub use handle::{ControlHandle, ReadValue};
-pub use label::{Label, LabelState};
+pub use label::{Label, LabelState, LabelWrap};
 #[cfg(feature = "markdown")]
 pub use markdown::{
     CodeFace, Face, MarkdownFaces, MarkdownMeasure, MarkdownView, MdBlock, MdDocument, MdLaid,
