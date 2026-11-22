@@ -1,7 +1,7 @@
 ---
 title: Label wrapping, clipping and measuring
 date: 2026-11-21
-status: Draft
+status: In implementation
 covers: "Multi-line Label: word wrapping within the label's width, clipping to the rect with an optional max_lines and an ellipsis on the last visible line, a measure function that returns the laid-out size, and line spacing and per-line alignment on the single-line metrics. New options default to today's single-line drawing. Released as 0.13.0 (a minor bump: Label gains public fields and is not #[non_exhaustive])."
 sources:
   - "The owner's brief for this plan and its build (2026-11-21): Label wraps and clips, with a measure function, for the libbglui crate in highbay-nx; wrapping reuses TextArea's wrap_text; defaults unchanged; headless tests of the line count and the measure."
@@ -137,9 +137,8 @@ impl Label {
    second ending in "…", and the same text in two lines gives no "…"; (e)
    `measure` height equals `lines * 1.3 * 16` and its width equals the
    widest line plus 8, for the same width as `shown_lines`; (f) `draw` into
-   a `DrawList` with the rect shorter than the lines does not panic and
-   pushes no more instances than the rect's bounds allow (the bg box only,
-   as no glyphs are drawn without an atlas); (g) the default label
+   a rect shorter than the lines does not panic, and its `DrawList` holds
+   only the background box, since no glyphs are drawn without an atlas; (g) the default label
    (`Label::new`) gives `shown_lines == [text]`, `measure == (advance + 8,
    1.3 * 16)`, and a `DrawList` equal to the one from an explicit
    `with_wrap(LabelWrap::None)` label; (h) empty text gives one empty line
@@ -160,3 +159,11 @@ impl Label {
 
 None. The owner's brief asked for the API to be chosen here; decisions 1 and
 2 choose it, and decision 1's minor bump follows Rule 5.4.
+
+## Amendment — 2026-11-21 21:11 EST: approved; implementation started, the document is now immutable
+
+The owner's brief for this plan and its build is the approval (Rule 2).
+Implementation starts with this amendment, on `main` from `6f48f5e`:
+`status` is `In implementation`, and the body above is frozen (Rule 1.5).
+Scope is every step, 1-4, released as **0.13.0**. Departures, if any, are
+recorded in `CHANGES.md`.
