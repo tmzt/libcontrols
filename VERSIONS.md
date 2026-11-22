@@ -543,3 +543,20 @@ CopyLabel, a label with a copy glyph
   `text`, `shown_text(&DrawContext)`, `handle`, the parts `COPY`
   (`ControlPart::Custom(0x434C_0001)`) and `TEXT`; `DrawControl`,
   `HostedControl` and `ReadValue<String>`.
+
+## 0.13.0 — 2026-11-21 (tag `v0.13.0`)
+
+Label wrapping, clipping and measuring
+(docs/design/20261121_01_LABEL_WRAP_PLAN.md). Minor, not patch: the change
+adds fields to `Label`, which is not `#[non_exhaustive]` (Rule 5.4).
+
+- **Breaking:** `Label` has two new public fields, `wrap` and `max_lines`. A
+  struct literal of `Label` must now name them. `Label::new` and the
+  existing setters are unchanged.
+- Added: `LabelWrap` (`#[non_exhaustive]`, default `None`; `Word` wraps at
+  spaces, and splits a word too long for a line), re-exported at the crate
+  root.
+- Added: `Label::with_wrap`, `Label::with_max_lines` (`0` shows one line),
+  `Label::shown_lines(max_width, &DrawContext) -> Vec<String>`,
+  `Label::measure(max_width, &DrawContext) -> (f32, f32)`.
+- With neither option set, `Label` draws and measures one line as before.
