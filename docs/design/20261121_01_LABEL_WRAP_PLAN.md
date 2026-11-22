@@ -1,7 +1,7 @@
 ---
 title: Label wrapping, clipping and measuring
 date: 2026-11-21
-status: In implementation
+status: Implemented
 covers: "Multi-line Label: word wrapping within the label's width, clipping to the rect with an optional max_lines and an ellipsis on the last visible line, a measure function that returns the laid-out size, and line spacing and per-line alignment on the single-line metrics. New options default to today's single-line drawing. Released as 0.13.0 (a minor bump: Label gains public fields and is not #[non_exhaustive])."
 sources:
   - "The owner's brief for this plan and its build (2026-11-21): Label wraps and clips, with a measure function, for the libbglui crate in highbay-nx; wrapping reuses TextArea's wrap_text; defaults unchanged; headless tests of the line count and the measure."
@@ -167,3 +167,14 @@ Implementation starts with this amendment, on `main` from `6f48f5e`:
 `status` is `In implementation`, and the body above is frozen (Rule 1.5).
 Scope is every step, 1-4, released as **0.13.0**. Departures, if any, are
 recorded in `CHANGES.md`.
+
+## Amendment — 2026-11-21 21:19 EST: implemented (0.13.0)
+
+Every step is done and its **Done when:** holds. The commits, on `main`:
+
+1. The layout (`src/label.rs`, `src/lib.rs`): `7afaed7`. Gates: `cargo fmt -p libcontrols -- --check`, `cargo clippy -p libcontrols --all-targets` with no warnings, `cargo test -p libcontrols` (all suites pass), and the same tests with `--features markdown` (641 passed).
+2. Headless tests (`tests/label_wrap.rs`, 9 tests): `3e8f922`.
+3. Spec and version: the spec amendment `e7025f1` (sections 6.1, 10, 11); `f8ebf99` sets `version` to 0.13.0 and adds its `VERSIONS.md` entry, tagged `v0.13.0`. The tag is local; nothing is pushed.
+4. This amendment and the README row: this commit.
+
+The struct-literal break of `Label` (two new fields) is recorded as **Breaking** in `VERSIONS.md` 0.13.0.
