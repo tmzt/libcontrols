@@ -105,6 +105,9 @@ bit_set! {
         /// On a nested router's node: its focus stops join the parent's Tab
         /// order instead of the router being one stop.
         TAB_THROUGH = 3;
+        /// Its own drawing and its subtree's, in both passes, are clipped
+        /// to its bounds. Off by default; set with `Router::set_flags`.
+        CLIP = 4;
     }
 }
 

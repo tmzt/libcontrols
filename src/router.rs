@@ -667,6 +667,10 @@ impl Router {
     /// Draw one subtree in one pass. `visible` is the part of the nearest
     /// pane's content in view, in this node's coordinates; `shift` turns a
     /// screen point into this node's coordinates.
+    ///
+    /// A node with [`NodeFlags::CLIP`] is drawn, with its subtree, under a
+    /// clip of its bounds (in screen pixels, like a pane's), in both passes;
+    /// its children wholly outside them are skipped.
     #[allow(clippy::too_many_arguments)]
     fn draw_subtree(
         &self,
@@ -682,6 +686,30 @@ impl Router {
         if node.flags.contains(NodeFlags::HIDDEN) {
             return;
         }
+        if !node.flags.contains(NodeFlags::CLIP) {
+            self.draw_subtree_unclipped(list, ctx, index, inherited, visible, shift, overlay);
+            return;
+        }
+        let b = node.control.bounds();
+        list.push_clip([b.x - shift[0], b.y - shift[1]], b.size());
+        let visible = Some(visible.map_or(b, |v| intersect(v, b)));
+        self.draw_subtree_unclipped(list, ctx, index, inherited, visible, shift, overlay);
+        list.push_clip_end();
+    }
+
+    /// [`Router::draw_subtree`] without the node's own clip.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_subtree_unclipped(
+        &self,
+        list: &mut DrawList,
+        ctx: &DrawContext,
+        index: usize,
+        inherited: bool,
+        visible: Option<Rect>,
+        shift: [f32; 2],
+        overlay: bool,
+    ) {
+        let node = self.node(index);
         if visible.is_some_and(|v| !overlaps(node.control.bounds(), v)) {
             return;
         }
