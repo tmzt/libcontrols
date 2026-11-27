@@ -1326,3 +1326,30 @@ released as 0.13.1.
   - Unlike a scroll pane, a `CLIP` node clips its overlay pass too.
   - Hit testing is unchanged: a node's children are reached only through a
     hit on the node.
+
+## Amendment — 2026-11-27 14:26 EST: button icons (sections 6.2, 10)
+
+From `docs/design/20261127_02_BUTTON_ICONS_PLAN.md`, implemented in 53e4a53
+and released as 0.14.0.
+- **Section 6.2: fields.** `Button` gains:
+  - `before_icon: Option<char>` and `after_icon: Option<char>`, glyphs of
+    the button's face drawn before and after the text in reading order;
+  - `display: ButtonDisplay`.
+- **Section 6.2: `ButtonDisplay`** is `#[non_exhaustive]`, and its default
+  is `Text`:
+  - `Text`: the text alone;
+  - `Icon`: the icons alone, with the text kept as the button's name;
+  - `IconAndText`.
+- **Section 6.2: builders and setters:** `with_before_icon`,
+  `with_after_icon`, `with_display`, and `set_before_icon`,
+  `set_after_icon`, `set_display`.
+- **Section 6.2: `parts(ctx)`** gives the drawn run as `ButtonPart`s
+  (`kind`, `x`, `width`):
+  - measured with `text_advance` at the button's font size;
+  - `ICON_GAP` (8.0) apart, placed by `align` with `pad_h` 6;
+  - laid out left to right.
+
+  `draw` draws each part at its `x`.
+- **Section 10:** `Button` is `#[non_exhaustive]`, so it is made with
+  `Button::new` and the builders; a struct literal outside the crate does
+  not compile.
