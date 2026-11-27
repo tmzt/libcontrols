@@ -568,3 +568,18 @@ A clip flag (`docs/design/20261127_01_CLIP_FLAG_PLAN.md`).
 - Added: `NodeFlags::CLIP`. A node with it is drawn, with its subtree, in
   both passes, clipped to its bounds; its children wholly outside them are
   skipped. Off by default, so drawing is unchanged without it.
+
+## 0.14.0 — 2026-11-27 (this commit, tag v0.14.0)
+
+Button icons (`docs/design/20261127_02_BUTTON_ICONS_PLAN.md`).
+
+- **Breaking:** `Button` is `#[non_exhaustive]` and has three new public
+  fields: `before_icon`, `after_icon`, `display`. A struct literal of
+  `Button` outside the crate no longer compiles; use `Button::new` and the
+  builders.
+- Added: `ButtonDisplay` (`Text` default, `Icon`, `IconAndText`;
+  `#[non_exhaustive]`), `ButtonPart` and `ButtonPartKind`, `ICON_GAP`, all
+  re-exported at the crate root.
+- Added: `Button::with_before_icon`, `with_after_icon`, `with_display`,
+  `set_before_icon`, `set_after_icon`, `set_display`, and `parts(ctx)`.
+- A button with no icons and the default display draws as before.
