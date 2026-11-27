@@ -668,3 +668,10 @@ New planned work, asked for by the owner's brief for libbglui (highbay-nx):
 line, clipping to the rect, and `measure` on the single-line metrics. The
 default label draws as before. Released as 0.13.0 (a minor bump: `Label`
 gains public fields and is not `#[non_exhaustive]`, Rule 5.4).
+
+## 2026-11-27 12:33 EST — A clip flag (plan 20261127_01_CLIP_FLAG_PLAN)
+
+New planned work, asked for by the owner for highbay-nx's device frame:
+`NodeFlags::CLIP` draws a node and its subtree, in both passes, under a
+`push_clip` of the node's bounds. Hit testing is unchanged. Additive,
+released as 0.13.1.
