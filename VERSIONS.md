@@ -560,3 +560,11 @@ adds fields to `Label`, which is not `#[non_exhaustive]` (Rule 5.4).
   `Label::shown_lines(max_width, &DrawContext) -> Vec<String>`,
   `Label::measure(max_width, &DrawContext) -> (f32, f32)`.
 - With neither option set, `Label` draws and measures one line as before.
+
+## 0.13.1 — 2026-11-27 (this commit, tag v0.13.1)
+
+A clip flag (`docs/design/20261127_01_CLIP_FLAG_PLAN.md`).
+
+- Added: `NodeFlags::CLIP`. A node with it is drawn, with its subtree, in
+  both passes, clipped to its bounds; its children wholly outside them are
+  skipped. Off by default, so drawing is unchanged without it.
