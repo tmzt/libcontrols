@@ -675,3 +675,9 @@ New planned work, asked for by the owner for highbay-nx's device frame:
 `NodeFlags::CLIP` draws a node and its subtree, in both passes, under a
 `push_clip` of the node's bounds. Hit testing is unchanged. Additive,
 released as 0.13.1.
+
+## 2026-11-27 14:25 EST — Button icons (plan 20261127_02_BUTTON_ICONS_PLAN)
+
+New planned work, asked for by the owner for highbay-nx's Baychat icons:
+`Button` gains `before_icon`, `after_icon`, `display` (`ButtonDisplay`) and
+`parts()`, and becomes `#[non_exhaustive]`. Released as 0.14.0.
