@@ -1,7 +1,7 @@
 ---
 title: A node flag that clips a subtree's drawing to the node's bounds
 date: 2026-11-27
-status: In implementation
+status: Implemented
 covers: "NodeFlags::CLIP: a node with it draws itself and its subtree, in both passes, under a push_clip of its own bounds, so nothing it holds is drawn outside it. Hit testing is unchanged, since it already reaches a node's children only through the node. Released as 0.13.1 (additive: a new constant on NodeFlags)."
 sources:
   - "The owner's request of 2026-11-27 in highbay-nx: the device frame should clip the screen's contents; libmsdf already clips (DrawList::push_clip), but the router clips only inside scroll panes, and highbay-nx's libbglui draws the shell and the framed view as roots of one router."
@@ -85,3 +85,14 @@ libcontrols 0.13.1, with its `VERSIONS.md` entry and tag `v0.13.1`.
 Approved by the owner on 2026-11-27. Implementation has started (step 0).
 The document is now immutable; it changes only on the owner's explicit
 instruction.
+
+## Amendment — 2026-11-27 12:34 EST: implemented
+
+Every step is done and its **Done when:** holds, with no departures. Status:
+`Implemented`. The commits:
+
+| Step | Commits |
+| --- | --- |
+| 0 | 7777bb7, 90782f5 |
+| 1 | a2674f8 (`tests/clip.rs`, five tests) |
+| 2 | the spec amendment and 8e9119d (tag `v0.13.1`) |
