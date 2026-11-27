@@ -21,6 +21,9 @@ bytemuck = { version = "1", features = ["derive"] }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 
 [dev-dependencies]
+# The bundled Roboto with the Material Symbols subset, for the button icon
+# tests' drawn runs (docs/design/20261127_02_BUTTON_ICONS_PLAN.md).
+libmsdf = { git = "https://github.com/tmzt/libmsdf", rev = "97b0f07581efde67ef548a901ff2927d2e43095e", features = ["font-apache-roboto-msymbols", "shaper"] }
 naga = { version = "30.0.1", features = ["wgsl-in"] }
 pollster = "0.4"
 png = "0.17"

@@ -40,7 +40,7 @@ pub mod touch;
 pub mod traits;
 
 pub use arrow_label::{ArrowLabel, ArrowLabelActive, ArrowLabelState};
-pub use button::{Button, ButtonState};
+pub use button::{Button, ButtonDisplay, ButtonPart, ButtonPartKind, ButtonState, ICON_GAP};
 pub use control::{Control, HostedControl};
 pub use copy_label::{CopyLabel, CopyLabelState};
 pub use drawer::{

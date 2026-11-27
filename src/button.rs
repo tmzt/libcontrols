@@ -119,7 +119,11 @@ impl ButtonState {
 }
 
 /// Interactive push or toggle button control.
+///
+/// Made with [`Button::new`] and its builders: a struct literal outside the
+/// crate does not compile, so fields can be added without a breaking release.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Button {
     /// Shared mutable button state.
     pub state: Arc<ButtonState>,
@@ -148,7 +152,60 @@ pub struct Button {
     /// Whether a `"XX - Name"` label draws its abbreviation with the name as a
     /// tooltip. Off by default: the label is drawn as written.
     pub abbreviate: bool,
+    /// A glyph drawn before the text, in reading order: a character of the
+    /// button's face (an icon font's codepoint, say).
+    pub before_icon: Option<char>,
+    /// A glyph drawn after the text, in reading order.
+    pub after_icon: Option<char>,
+    /// What the button draws. The default is [`ButtonDisplay::Text`].
+    pub display: ButtonDisplay,
 }
+
+/// What a [`Button`] draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ButtonDisplay {
+    /// The text alone; any icons are not drawn.
+    #[default]
+    Text,
+    /// The icons alone; the text is not drawn and stays the button's name
+    /// (`text`, [`Button::shown_text`], the tooltip).
+    Icon,
+    /// The before icon, the text, then the after icon.
+    IconAndText,
+}
+
+/// Which part of a button's run a [`ButtonPart`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ButtonPartKind {
+    /// [`Button::before_icon`].
+    BeforeIcon,
+    /// [`Button::shown_text`].
+    Text,
+    /// [`Button::after_icon`].
+    AfterIcon,
+}
+
+/// One part of what a button draws, measured and placed
+/// ([`Button::parts`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ButtonPart {
+    /// Which part it is.
+    pub kind: ButtonPartKind,
+    /// The pen's x, in screen pixels.
+    pub x: f32,
+    /// Its advance.
+    pub width: f32,
+}
+
+/// The space between the parts of a button's run, in pixels.
+pub const ICON_GAP: f32 = 8.0;
+
+/// How far the run is kept from the button's edge when it is aligned left
+/// or right, in pixels.
+const PAD_H: f32 = 6.0;
 
 impl Button {
     /// Create a new button with label and rectangle.
@@ -167,7 +224,80 @@ impl Button {
             glow_style: None,
             tooltip_style: None,
             abbreviate: false,
+            before_icon: None,
+            after_icon: None,
+            display: ButtonDisplay::Text,
         }
+    }
+
+    /// Draw `icon` before the text, in reading order.
+    pub fn with_before_icon(mut self, icon: char) -> Self {
+        self.before_icon = Some(icon);
+        self
+    }
+
+    /// Draw `icon` after the text, in reading order.
+    pub fn with_after_icon(mut self, icon: char) -> Self {
+        self.after_icon = Some(icon);
+        self
+    }
+
+    /// Choose what the button draws.
+    pub fn with_display(mut self, display: ButtonDisplay) -> Self {
+        self.display = display;
+        self
+    }
+
+    /// Set or clear the icon before the text.
+    pub fn set_before_icon(&mut self, icon: Option<char>) {
+        self.before_icon = icon;
+    }
+
+    /// Set or clear the icon after the text.
+    pub fn set_after_icon(&mut self, icon: Option<char>) {
+        self.after_icon = icon;
+    }
+
+    /// Change what the button draws.
+    pub fn set_display(&mut self, display: ButtonDisplay) {
+        self.display = display;
+    }
+
+    /// What the button draws, in reading order, measured with `ctx` at the
+    /// button's font size and placed by `align`: the parts the display
+    /// draws (a missing icon and an empty text left out), [`ICON_GAP`]
+    /// apart, laid out left to right.
+    pub fn parts(&self, ctx: &DrawContext) -> Vec<ButtonPart> {
+        let font_size = ctx.font_size(self.font_size);
+        let icons = !matches!(self.display, ButtonDisplay::Text);
+        let text = !matches!(self.display, ButtonDisplay::Icon);
+        let shown = self.shown_text();
+        let mut parts: Vec<(ButtonPartKind, f32)> = Vec::new();
+        let icon = |c: char| ctx.text_advance(c.encode_utf8(&mut [0; 4]), font_size);
+        if icons && let Some(c) = self.before_icon {
+            parts.push((ButtonPartKind::BeforeIcon, icon(c)));
+        }
+        if text && !shown.is_empty() {
+            parts.push((ButtonPartKind::Text, ctx.text_advance(shown, font_size)));
+        }
+        if icons && let Some(c) = self.after_icon {
+            parts.push((ButtonPartKind::AfterIcon, icon(c)));
+        }
+        let gaps = parts.len().saturating_sub(1) as f32 * ICON_GAP;
+        let run: f32 = parts.iter().map(|(_, w)| w).sum::<f32>() + gaps;
+        let mut x = match self.align {
+            TextAlign::Left => self.rect.x + PAD_H,
+            TextAlign::Center => self.rect.x + (self.rect.w - run) * 0.5,
+            TextAlign::Right => self.rect.x + self.rect.w - PAD_H - run,
+        };
+        parts
+            .into_iter()
+            .map(|(kind, width)| {
+                let part = ButtonPart { kind, x, width };
+                x += width + ICON_GAP;
+                part
+            })
+            .collect()
     }
 
     /// Attach a shared `ButtonState`.
@@ -339,19 +469,21 @@ impl DrawControl for Button {
         } else {
             ctx.text_color(self.text_color)
         };
-        let shown = self.shown_text();
-        let text_advance = ctx.text_advance(shown, font_size);
         let line_box_h = font_size * LINE_BOX_RATIO;
-        let pad_h = 6.0f32;
-
-        let pen_x = match self.align {
-            TextAlign::Left => self.rect.x + pad_h,
-            TextAlign::Center => self.rect.x + (self.rect.w - text_advance) * 0.5,
-            TextAlign::Right => self.rect.x + self.rect.w - pad_h - text_advance,
-        };
         let pen_y = self.rect.y + (self.rect.h - line_box_h) * 0.5;
-
-        ctx.draw_text(list, shown, [pen_x, pen_y], font_size, text_col);
+        for part in self.parts(ctx) {
+            let mut buf = [0; 4];
+            let s: &str = match part.kind {
+                ButtonPartKind::BeforeIcon => {
+                    self.before_icon.map_or("", |c| &*c.encode_utf8(&mut buf))
+                }
+                ButtonPartKind::AfterIcon => {
+                    self.after_icon.map_or("", |c| &*c.encode_utf8(&mut buf))
+                }
+                ButtonPartKind::Text => self.shown_text(),
+            };
+            ctx.draw_text(list, s, [part.x, pen_y], font_size, text_col);
+        }
 
         if self.is_active() || ctx.state.contains(NodeState::FOCUSED) {
             let style = self.glow_style.unwrap_or_default();
