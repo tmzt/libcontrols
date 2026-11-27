@@ -1,7 +1,7 @@
 ---
 title: Icons before and after a button's text, and what a button displays
 date: 2026-11-27
-status: In implementation
+status: Implemented
 covers: "Button gains before_icon and after_icon (glyphs in the button's face), display (ButtonDisplay: Text, Icon, IconAndText), and parts(), the measured layout of what it draws; the text stays the button's name when only icons are drawn. Button becomes #[non_exhaustive]. Released as 0.14.0 (a minor bump: fields added to an exhaustive public struct)."
 sources:
   - "The owner's discussion of 2026-11-27 in highbay-nx: icons before and after a label (not left and right, for right-to-left languages later); a display mode such as Icon or IconAndText; the label kept for accessibility; the icon support in libcontrols, with highbay-nx's libbglui supplying the meaning (names resolved to glyphs, the display rule)."
@@ -127,3 +127,18 @@ amended; libcontrols 0.14.0, with its `VERSIONS.md` entry and tag `v0.14.0`.
 Approved by the owner on 2026-11-27. Implementation has started (step 0).
 The document is now immutable; it changes only on the owner's explicit
 instruction.
+
+## Amendment — 2026-11-27 14:27 EST: implemented
+
+Every step is done and its **Done when:** holds. Status: `Implemented`.
+
+One departure: the tests use libmsdf's bundled Roboto and Material Symbols
+face, through a dev-dependency feature, so that the drawn runs can be
+compared with `draw_text` at each part's `x`. Without an atlas, nothing is
+drawn to compare.
+
+| Step | Commits |
+| --- | --- |
+| 0 | the adoption and its `CHANGES.md` addendum |
+| 1 | 53e4a53 (`tests/button_icons.rs`, eight tests) |
+| 2 | the spec amendment and 654546a (tag `v0.14.0`) |
