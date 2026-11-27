@@ -1311,3 +1311,18 @@ each side. With neither option set, `Label` draws one line as before.
 Section 10: the struct gains two fields, so a struct literal of `Label` breaks
 (0.13.0, minor under Rule 5.4); `Label::new` callers are unaffected. Section 11:
 `tests/label_wrap.rs` (9 headless tests).
+
+## Amendment — 2026-11-27 12:34 EST: the clip flag (sections 4.1, 4.3)
+
+From `docs/design/20261127_01_CLIP_FLAG_PLAN.md`, implemented in a2674f8 and
+released as 0.13.1.
+- **Section 4.3:** `NodeFlags` gains `CLIP` (bit 4). It is off by default:
+  no control declares it, and a caller sets it with `Router::set_flags`.
+- **Section 4.1:** a node with `CLIP` is drawn, with its subtree, in both
+  passes, between a `push_clip` of its bounds and a `push_clip_end`.
+  - The bounds are taken in screen pixels: their origin less the shift in
+    force under scroll panes.
+  - The rect a node's children are culled against is cut to those bounds.
+  - Unlike a scroll pane, a `CLIP` node clips its overlay pass too.
+  - Hit testing is unchanged: a node's children are reached only through a
+    hit on the node.
