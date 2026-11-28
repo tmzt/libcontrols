@@ -1,7 +1,7 @@
 ---
 title: A container-less button and icons centred on their own ink
 date: 2026-11-28
-status: In implementation
+status: Implemented
 covers: "Button gains container (ButtonContainer: Filled, the default and today's look, or None: no background or border, with a pressed state layer, as Compose's IconButton). A button's icon parts are centred vertically on their glyph's ink, not on the text's line box. DrawContext gains ink_bounds. Released as 0.14.1 (additive: Button is #[non_exhaustive] since 0.14.0)."
 sources:
   - "The owner's request of 2026-11-27 in highbay-nx: the menu icon at the top left without the button, as in Jetpack Compose's TopAppBar."
@@ -91,3 +91,14 @@ tagged and pushed.
 Approved by the owner on 2026-11-28. Implementation has started (step 0).
 The document is now immutable; it changes only on the owner's explicit
 instruction.
+
+## Amendment — 2026-11-28 16:42 EST: implemented
+
+Every step is done and its **Done when:** holds, with the departures in
+`CHANGES.md`. Status: `Implemented`.
+
+| Step | Commits |
+| --- | --- |
+| 0 | 83d15dd, 3048bd8 |
+| 1 | 09441e3 (`tests/icon_button.rs`, ten tests) |
+| 2 | the spec amendment and 606e4a6 (tag `v0.14.1`) |
