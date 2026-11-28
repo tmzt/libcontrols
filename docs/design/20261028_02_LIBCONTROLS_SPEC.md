@@ -1353,3 +1353,23 @@ and released as 0.14.0.
 - **Section 10:** `Button` is `#[non_exhaustive]`, so it is made with
   `Button::new` and the builders; a struct literal outside the crate does
   not compile.
+
+## Amendment — 2026-11-28 16:42 EST: icon buttons (section 6.2)
+
+From `docs/design/20261128_01_ICON_BUTTON_PLAN.md`, implemented in 09441e3
+and released as 0.14.1.
+- **`Button.container: ButtonContainer`** (`#[non_exhaustive]`): `Filled`,
+  the default and the earlier drawing, or `None`.
+  - `None` draws no background or border.
+  - Pressed, `None` draws a state layer: a circle of the text colour at
+    12 % alpha, the rect's smaller side across, at its centre. The text
+    keeps its colour.
+  - Builder and setter: `with_container`, `set_container`.
+- **`DrawContext::ink_bounds(text, font_size)`** gives the shaped text's ink
+  box, relative to a pen at the line box's top. It is read from the baked
+  atlas cells, as drawn, and is `None` without a shaper or atlas, or with
+  no ink.
+- **`ButtonPart.y`** is the pen's y.
+  - The text part is placed on the line box, as before.
+  - An icon part is placed so that its ink's centre is the rect's
+    vertical centre, falling back to the text's y without ink.
