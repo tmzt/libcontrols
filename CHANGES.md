@@ -681,3 +681,10 @@ released as 0.13.1.
 New planned work, asked for by the owner for highbay-nx's Baychat icons:
 `Button` gains `before_icon`, `after_icon`, `display` (`ButtonDisplay`) and
 `parts()`, and becomes `#[non_exhaustive]`. Released as 0.14.0.
+
+## 2026-11-28 16:39 EST — Icon button (plan 20261128_01_ICON_BUTTON_PLAN)
+
+New planned work, asked for by the owner for highbay-nx's top app bar:
+`Button.container` (`Filled` or `None`, with a pressed state layer), icons
+centred on their ink (`DrawContext::ink_bounds`, `ButtonPart.y`). Additive,
+released as 0.14.1.
