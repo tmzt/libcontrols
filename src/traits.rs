@@ -2,11 +2,12 @@
 
 use std::fmt;
 
-use libmsdf::drawlist::DrawList;
+use libmsdf::drawlist::{DrawList, LINE_BOX_RATIO};
 use libmsdf::font::{FontAtlas, ShapedRun, TextShaper};
 
 use crate::flags::{NodeFlags, NodeState};
 use crate::modal::LayerView;
+use crate::rect::Rect;
 use crate::theme::ControlTheme;
 
 /// Stateless drawing contract for all UI controls.
@@ -110,6 +111,86 @@ impl<'a> DrawContext<'a> {
         } else {
             text.chars().count() as f32 * font_size * 0.55
         }
+    }
+
+    /// The ink box of `text` at `font_size`: the smallest rectangle holding
+    /// every glyph's drawn pixels, relative to a pen at (0, 0) at the line
+    /// box's top (`y` grows down, so a glyph above the baseline has a
+    /// smaller `y`). `None` without a shaper and an atlas, or when nothing
+    /// in `text` has ink (a space).
+    ///
+    /// The box is read from the baked cells themselves, the pixels
+    /// [`draw_text`](Self::draw_text) draws: each glyph's cell is scanned
+    /// for texels inside the outline (the median of the distance field
+    /// above one half), and mapped to the screen the way the drawlist maps
+    /// the cell box (`font_size * cell_em` tall, the pen at the glyph's
+    /// `x_margin` column). That is the glyph's true ink at the atlas's
+    /// resolution, with no second source of outlines to drift from the
+    /// bake; the shaper does not expose glyph bounding boxes.
+    pub fn ink_bounds(&self, text: &str, font_size: f32) -> Option<Rect> {
+        let (atlas, shaper) = (self.atlas?, self.shaper?);
+        let run = shaper.shape(text);
+        let scale = font_size / run.units_per_em as f32;
+        let cell = atlas.cell_box();
+        let cell_em = if cell.is_line_box() {
+            LINE_BOX_RATIO
+        } else {
+            cell.cell_em() as f32
+        };
+        let box_h = font_size * cell_em;
+        let box_top = -(cell.above_em as f32) * font_size;
+        let channels = atlas.channels as usize;
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        let mut pen = 0.0f32;
+        for g in &run.glyphs {
+            let gx = pen + g.x_offset as f32 * scale;
+            let gy = -(g.y_offset as f32) * scale;
+            pen += g.x_advance as f32 * scale;
+            let Some(idx) = atlas
+                .glyph_table_index(g.glyph_id)
+                .or_else(|| atlas.glyph_table_index(0))
+            else {
+                continue;
+            };
+            let entry = &atlas.glyphs[idx];
+            let Some(texels) = atlas.cell_texels(entry.glyph_id) else {
+                continue;
+            };
+            let (w, h) = (entry.atlas_w as usize, entry.atlas_h as usize);
+            if w == 0 || h == 0 || channels == 0 {
+                continue;
+            }
+            // Screen pixels per atlas texel: the cell box maps onto the cell.
+            let k = box_h / h as f32;
+            let inside = |col: usize, row: usize| {
+                let t = &texels[(row * w + col) * channels..][..channels];
+                let v = if channels >= 3 {
+                    t[0].max(t[1].min(t[2])).min(t[1].max(t[2]))
+                } else {
+                    t[0]
+                };
+                v >= 128
+            };
+            let (mut c0, mut r0, mut c1, mut r1) = (usize::MAX, usize::MAX, 0, 0);
+            for row in 0..h {
+                for col in 0..w {
+                    if inside(col, row) {
+                        c0 = c0.min(col);
+                        c1 = c1.max(col + 1);
+                        r0 = r0.min(row);
+                        r1 = r1.max(row + 1);
+                    }
+                }
+            }
+            if c0 == usize::MAX {
+                continue;
+            }
+            x0 = x0.min(gx + (c0 as f32 - entry.x_margin) * k);
+            x1 = x1.max(gx + (c1 as f32 - entry.x_margin) * k);
+            y0 = y0.min(gy + box_top + r0 as f32 * k);
+            y1 = y1.max(gy + box_top + r1 as f32 * k);
+        }
+        (x0 <= x1).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
     }
 
     /// Draw a text string at `pos` (pen origin) and return its advance width in pixels.

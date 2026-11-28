@@ -153,15 +153,16 @@ fn the_drawn_runs_start_at_the_parts_x() {
             .map(|i| i.position)
             .collect()
     };
-    // By hand: each part drawn at its x, at the pen's y.
+    // By hand: each part drawn at its x and y.
     let mut want = DrawList::default();
-    let pen_y = RECT.y + (RECT.h - SIZE * LINE_BOX_RATIO) * 0.5;
+    let text_y = RECT.y + (RECT.h - SIZE * LINE_BOX_RATIO) * 0.5;
+    assert_eq!(parts[1].y, text_y, "the text keeps the line box");
     let color = ctx.text_color(None);
     for (part, s) in parts
         .iter()
         .zip([SEND.to_string(), "Send".to_string(), MENU.to_string()])
     {
-        ctx.draw_text(&mut want, &s, [part.x, pen_y], SIZE, color);
+        ctx.draw_text(&mut want, &s, [part.x, part.y], SIZE, color);
     }
     let (got, want) = (texts(&list), texts(&want));
     assert!(!want.is_empty());

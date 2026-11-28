@@ -159,6 +159,22 @@ pub struct Button {
     pub after_icon: Option<char>,
     /// What the button draws. The default is [`ButtonDisplay::Text`].
     pub display: ButtonDisplay,
+    /// The background and border, or none of them. The default is
+    /// [`ButtonContainer::Filled`].
+    pub container: ButtonContainer,
+}
+
+/// Whether a [`Button`] draws a container.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ButtonContainer {
+    /// The background and border, as now.
+    #[default]
+    Filled,
+    /// No background and no border. Pressed, a state layer: a circle of the
+    /// text colour at 12 % alpha, the size of the smaller side of the rect,
+    /// at its centre.
+    None,
 }
 
 /// What a [`Button`] draws.
@@ -198,6 +214,10 @@ pub struct ButtonPart {
     pub x: f32,
     /// Its advance.
     pub width: f32,
+    /// The pen's y, in screen pixels: the line box centred in the button for
+    /// the text, and for an icon the pen that centres its ink box on the
+    /// button's centre (the text's pen without ink bounds).
+    pub y: f32,
 }
 
 /// The space between the parts of a button's run, in pixels.
@@ -227,6 +247,7 @@ impl Button {
             before_icon: None,
             after_icon: None,
             display: ButtonDisplay::Text,
+            container: ButtonContainer::Filled,
         }
     }
 
@@ -246,6 +267,17 @@ impl Button {
     pub fn with_display(mut self, display: ButtonDisplay) -> Self {
         self.display = display;
         self
+    }
+
+    /// Choose whether the button draws a container.
+    pub fn with_container(mut self, container: ButtonContainer) -> Self {
+        self.container = container;
+        self
+    }
+
+    /// Change whether the button draws a container.
+    pub fn set_container(&mut self, container: ButtonContainer) {
+        self.container = container;
     }
 
     /// Set or clear the icon before the text.
@@ -290,10 +322,24 @@ impl Button {
             TextAlign::Center => self.rect.x + (self.rect.w - run) * 0.5,
             TextAlign::Right => self.rect.x + self.rect.w - PAD_H - run,
         };
+        let line_box_h = font_size * LINE_BOX_RATIO;
+        let text_y = self.rect.y + (self.rect.h - line_box_h) * 0.5;
+        let centre_y = self.rect.y + self.rect.h * 0.5;
         parts
             .into_iter()
             .map(|(kind, width)| {
-                let part = ButtonPart { kind, x, width };
+                let y = match kind {
+                    ButtonPartKind::Text => text_y,
+                    ButtonPartKind::BeforeIcon | ButtonPartKind::AfterIcon => {
+                        let c = match kind {
+                            ButtonPartKind::BeforeIcon => self.before_icon,
+                            _ => self.after_icon,
+                        };
+                        c.and_then(|c| ctx.ink_bounds(c.encode_utf8(&mut [0; 4]), font_size))
+                            .map_or(text_y, |ink| centre_y - (ink.y + ink.h * 0.5))
+                    }
+                };
+                let part = ButtonPart { kind, x, width, y };
                 x += width + ICON_GAP;
                 part
             })
@@ -433,44 +479,58 @@ impl DrawControl for Button {
             self.bg_color.unwrap_or(default_bg)
         };
 
-        let kind = if rad > 0.0 {
-            SdfKind::RoundedBox { radius: rad }
-        } else {
-            SdfKind::Box
-        };
-        list.push(SdfInstance {
-            kind,
-            position: self.rect.pos(),
-            size: self.rect.size(),
-            color: bg_col,
-            anim: 0,
-        });
-
-        let border_col = if self.is_pressed() {
-            [0.35, 0.88, 1.0, 0.95]
-        } else {
-            self.border_color.unwrap_or([0.18, 0.65, 0.92, 0.60])
-        };
-        if self.border_thickness > 0.0 {
+        let filled = self.container == ButtonContainer::Filled;
+        if filled {
+            let kind = if rad > 0.0 {
+                SdfKind::RoundedBox { radius: rad }
+            } else {
+                SdfKind::Box
+            };
             list.push(SdfInstance {
-                kind: SdfKind::Outline {
-                    radius: rad,
-                    thickness: self.border_thickness,
-                },
+                kind,
                 position: self.rect.pos(),
                 size: self.rect.size(),
-                color: border_col,
+                color: bg_col,
                 anim: 0,
             });
+
+            let border_col = if self.is_pressed() {
+                [0.35, 0.88, 1.0, 0.95]
+            } else {
+                self.border_color.unwrap_or([0.18, 0.65, 0.92, 0.60])
+            };
+            if self.border_thickness > 0.0 {
+                list.push(SdfInstance {
+                    kind: SdfKind::Outline {
+                        radius: rad,
+                        thickness: self.border_thickness,
+                    },
+                    position: self.rect.pos(),
+                    size: self.rect.size(),
+                    color: border_col,
+                    anim: 0,
+                });
+            }
         }
 
-        let text_col = if self.is_pressed() {
+        let text_col = if self.is_pressed() && filled {
             [1.0, 1.0, 1.0, 1.0]
         } else {
             ctx.text_color(self.text_color)
         };
-        let line_box_h = font_size * LINE_BOX_RATIO;
-        let pen_y = self.rect.y + (self.rect.h - line_box_h) * 0.5;
+        if !filled && self.is_pressed() {
+            let d = self.rect.w.min(self.rect.h);
+            let [cx, cy] = self.rect.center();
+            let mut layer = text_col;
+            layer[3] *= 0.12;
+            list.push(SdfInstance {
+                kind: SdfKind::Circle,
+                position: [cx - d * 0.5, cy - d * 0.5],
+                size: [d, d],
+                color: layer,
+                anim: 0,
+            });
+        }
         for part in self.parts(ctx) {
             let mut buf = [0; 4];
             let s: &str = match part.kind {
@@ -482,7 +542,7 @@ impl DrawControl for Button {
                 }
                 ButtonPartKind::Text => self.shown_text(),
             };
-            ctx.draw_text(list, s, [part.x, pen_y], font_size, text_col);
+            ctx.draw_text(list, s, [part.x, part.y], font_size, text_col);
         }
 
         if self.is_active() || ctx.state.contains(NodeState::FOCUSED) {
