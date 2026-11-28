@@ -688,3 +688,15 @@ New planned work, asked for by the owner for highbay-nx's top app bar:
 `Button.container` (`Filled` or `None`, with a pressed state layer), icons
 centred on their ink (`DrawContext::ink_bounds`, `ButtonPart.y`). Additive,
 released as 0.14.1.
+
+## 2026-11-28 16:42 EST — Icon button, step 1: departures
+
+`docs/design/20261128_01_ICON_BUTTON_PLAN.md`.
+- **A pressed `None` button keeps its text colour.** A `Filled` button's
+  text turns white when pressed. Kept for `None`, the 12 % state layer would
+  be white on a light bar and the icon would vanish.
+- **`ink_bounds` reads the baked atlas cells** (the texels inside the
+  outline), because the shaper exposes no glyph bounding boxes. It is
+  accurate to the atlas's texel resolution.
+- **`tests/button_icons.rs`'s drawn-run test** compares each part's own
+  `y`, now that icon parts have one.
