@@ -583,3 +583,14 @@ Button icons (`docs/design/20261127_02_BUTTON_ICONS_PLAN.md`).
 - Added: `Button::with_before_icon`, `with_after_icon`, `with_display`,
   `set_before_icon`, `set_after_icon`, `set_display`, and `parts(ctx)`.
 - A button with no icons and the default display draws as before.
+
+## 0.14.1 — 2026-11-28 (this commit, tag v0.14.1)
+
+Icon button (`docs/design/20261128_01_ICON_BUTTON_PLAN.md`).
+
+- Added: `ButtonContainer` (`Filled` default, `None`; `#[non_exhaustive]`),
+  `Button.container`, `Button::with_container` and `set_container`. A
+  `None` button draws no container, and a state layer when pressed.
+- Added: `DrawContext::ink_bounds(text, font_size)`, and `ButtonPart.y`.
+- Changed: a button's icon parts are centred on their glyph's ink.
+  Buttons without icons draw as before.
