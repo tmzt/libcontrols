@@ -700,3 +700,20 @@ released as 0.14.1.
   accurate to the atlas's texel resolution.
 - **`tests/button_icons.rs`'s drawn-run test** compares each part's own
   `y`, now that icon parts have one.
+
+## 2026-12-07 21:58 EST — Choice label (plan 20261207_01_CHOICE_LABEL_PLAN)
+
+New planned work, asked for by the owner for libvoicexn's voicexn example:
+`ChoiceState<V>` and `ChoiceLabel<V>`, a selectable label whose items an
+app sets at run time, wrapping by default, with an empty text and optional
+icon-font chevrons. Additive, released as 0.14.2.
+
+## 2026-12-07 21:58 EST — Choice label, step 1: departures
+
+`docs/design/20261207_01_CHOICE_LABEL_PLAN.md`.
+- **The spec's new section is 6.6a, not 6.7.** Section 6.7 is already
+  Radio, and renumbering the spec's later sections would edit its body.
+- **`log = "0.4"` is a new dependency**, for decision 4's one-time warning
+  about a missing chevron glyph. It is already in the tree through wgpu.
+- **A glyph counts as missing when the shaper maps it to glyph 0**
+  (`.notdef`). The chevron then falls back to lines, one chevron at a time.
