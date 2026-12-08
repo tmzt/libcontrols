@@ -1,7 +1,7 @@
 ---
 title: A choice label, a selectable label whose items an app sets at run time
 date: 2026-12-07
-status: Draft
+status: In implementation
 covers: "ChoiceState<V> (the items as (label, value) pairs an app replaces at any time, the selection, a version that moves on every change) and ChoiceLabel<V> (drawn and routed as SelectableLabel is: chevrons, the centred label, a tooltip on hover, the glow ring when focused; wrapping at the ends by default; an empty text, muted, with no items; optional icon-font chevrons). Released as 0.14.2 (additive)."
 sources:
   - "The owner, 2026-12-07: \"dynamic ChoiceLabel should move into libcontrols as a plan\", while adding a voice selection to libvoicexn's voicexn example that lists every voice Phonon loads."
@@ -200,3 +200,10 @@ nothing in it changes: `ChoiceLabel` wraps at the ends by default, with
 `with_wrap(false)` for `SelectableLabel`'s stops; `SelectableLabel` stays as
 it is; the names are `ChoiceLabel` and `ChoiceState`. The status stays
 `Draft` until the commit that implements step 1 sets `In implementation`.
+
+## Amendment — 2026-12-07 21:58 EST: implementation started
+
+Implementation has started with step 1, in the commit that sets `status:
+In implementation`. This document is now immutable: it changes only on the
+owner's explicit instruction. Departures are recorded in `CHANGES.md`
+(21:58 EST).

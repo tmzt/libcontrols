@@ -594,3 +594,18 @@ Icon button (`docs/design/20261128_01_ICON_BUTTON_PLAN.md`).
 - Added: `DrawContext::ink_bounds(text, font_size)`, and `ButtonPart.y`.
 - Changed: a button's icon parts are centred on their glyph's ink.
   Buttons without icons draw as before.
+
+## 0.14.2 — 2026-12-07 (this commit, tag v0.14.2)
+
+Choice label (`docs/design/20261207_01_CHOICE_LABEL_PLAN.md`).
+
+- Added: `ChoiceState<V>`, a run-time list of `(label, value)` items and a
+  selection: `new`, `set_items` (the selection stays on its value, else
+  the first item), `select_value`, `selected`, `selected_index`, `len`,
+  `is_empty`, `version`, `step(by, wrap)`, `is_hovered`, `active_part`,
+  `set_active_part`.
+- Added: `ChoiceLabel<V>` (`#[non_exhaustive]`), drawn and routed as
+  `SelectableLabel`. It wraps at the ends by default (`with_wrap(false)`
+  stops and dims), draws `empty_text` muted with no items, and can draw its
+  chevrons as icon glyphs (`with_chevron_icons`), with line chevrons for a
+  glyph the face lacks. `ReadValue<Option<V>>`.

@@ -1373,3 +1373,35 @@ and released as 0.14.1.
   - The text part is placed on the line box, as before.
   - An icon part is placed so that its ink's centre is the rect's
     vertical centre, falling back to the text's y without ink.
+
+## Amendment — 2026-12-07 21:58 EST: ChoiceLabel (new section 6.6a)
+
+From `docs/design/20261207_01_CHOICE_LABEL_PLAN.md`, released as 0.14.2.
+This adds a section 6.6a after 6.6; no earlier text is replaced.
+
+### 6.6a ChoiceLabel (`src/choice_label.rs`)
+- **`ChoiceState<V: Clone + PartialEq>`** holds `RwLock<Vec<(String, V)>>`,
+  the selected index, a `version` that moves on every change to the items
+  or the selection, `hovered` and `active_part`. `new(items, selected)`
+  clamps the index. `set_items` keeps the selection on the same value, else
+  moves to the first item. `step(by, wrap)` returns false when nothing
+  moved: fewer than two items, a closed end, or `by == 0`.
+- **`ChoiceLabel<V>`** (`#[non_exhaustive]`): `state`, `rect`,
+  `arrow_width` (24), `chevron_thickness` (1.8), `font_size`, `text_color`,
+  `arrow_color`, `bg_color`, `glow_style`, `tooltip_style`, `tooltip_fn:
+  Option<fn(&V) -> Option<String>>`, `empty_text` ("Nothing to choose"),
+  `wrap` (true), `chevron_icons: Option<(char, char)>`.
+  - It draws as `SelectableLabel`: the background, the chevrons, the label
+    centred, and the ring on the active part or, when focused, on the whole
+    control. A chevron that cannot step is drawn at 35 % alpha.
+  - With no items it draws `empty_text` in the theme's `muted_text_color`,
+    with no ring, and answers no input.
+  - Icon chevrons are drawn at 0.6 of the arrow rectangle's shorter side,
+    centred on their ink (`DrawContext::ink_bounds`). A glyph the shaper
+    maps to glyph 0, or no shaper, draws line chevrons; a missing glyph is
+    logged once at `warn`.
+  - Input: a left press or click on a chevron steps (`StepLeft`,
+    `StepRight`), on the value or body answers `Activated`; a scroll steps;
+    Left or Up and Right or Down step, Enter or Space activate. A step that
+    moves nothing answers `None`.
+  - `ReadValue<Option<V>>` reads the selected value.
