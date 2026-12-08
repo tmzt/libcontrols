@@ -191,3 +191,12 @@ changed. It keeps libmsdf at `97b0f07`. One `VERSIONS.md` entry, tagged
    `ChoiceLabel` covers the run-time case.
 3. **The name?** Recommended: `ChoiceLabel` and `ChoiceState`, the names
    the app's control already has, so moving to this is a change of import.
+
+## Amendment — 2026-12-07 21:55 EST: approved with the recommended answers
+
+The owner approved this plan on 2026-12-07 ("yes"). Section 5's open
+questions are settled as recommended, which the body already says, so
+nothing in it changes: `ChoiceLabel` wraps at the ends by default, with
+`with_wrap(false)` for `SelectableLabel`'s stops; `SelectableLabel` stays as
+it is; the names are `ChoiceLabel` and `ChoiceState`. The status stays
+`Draft` until the commit that implements step 1 sets `In implementation`.
