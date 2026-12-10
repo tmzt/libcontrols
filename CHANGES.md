@@ -717,3 +717,10 @@ icon-font chevrons. Additive, released as 0.14.2.
   about a missing chevron glyph. It is already in the tree through wgpu.
 - **A glyph counts as missing when the shaper maps it to glyph 0**
   (`.notdef`). The chevron then falls back to lines, one chevron at a time.
+
+## 2026-12-10 16:17 EST — Tree view (plan 20261210_01_TREE_VIEW_PLAN)
+
+New planned work, asked for by the owner for an app's file browser:
+`TreeState` and `TreeView`, nested rows an app supplies, with
+expand and collapse, one selection, arrow keys, lazily loaded children
+and only the rows in view drawn. Additive, released as 0.14.3.
