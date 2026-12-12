@@ -278,3 +278,17 @@ Each step passes `cargo fmt -p libcontrols -- --check`,
 3. **Type to find.** Typing a letter could move to the next row whose
    label starts with it, as Finder and VSCode do. Is it wanted in the
    first release?
+
+## Amendment — 2026-12-11 22:34 EST: approved by the owner
+
+The owner approved this plan on 2026-12-11 ("yes, approve all three"), together with
+flankr's contribution points and app layout plans. The status stays
+`Draft` until the first commit that implements it (Critical Rule 1.5).
+
+The owner gave no answer to section 5, so the first release is built
+as this plan drafts it, and a later amendment adds any of these the
+owner asks for:
+
+1. One selection; no `select_many`.
+2. No drag and drop.
+3. No type to find.
