@@ -1,7 +1,7 @@
 ---
 title: An editable dropdown with add, rename and remove as callbacks, and a basic confirm modal
 date: 2026-12-13
-status: In implementation
+status: Implemented
 covers: "EditableDropdownState<V> (run-time (label, value) items, the selection, a version, the edit draft) and EditableDropdown<V> (the selected label in a field with a down chevron, opening a list layer on the modal stack). Each option is turned on by giving its callback: select; add (a + button turning the field into a one-line edit); rename (a pencil on each list row, editing that row's name in the field); remove (an X on each list row). Add and rename callbacks may refuse a name with a message the control shows. ConfirmModal: a title, a message and two buttons, the confirming one optionally destructive, answering through a callback. Released as 0.14.4 (additive)."
 sources:
   - "The owner, 2026-12-13, for Felt's named profiles: \"add named profiles in settings with selectable label or dropdown ... add + button should be editable dropdown control in libcontrols\"; then \"write it as an EditableDropdown with the X and rename options enabled as callbacks, plan in libcontrols ... basic ConfirmModal\"."
@@ -319,3 +319,16 @@ built one from `ModalDialog`, which is what this one is too.
 Implementation has started with step 1, in the commit that sets `status:
 In implementation`. This document is now immutable: it changes only on the
 owner's explicit instruction. Departures are recorded in `CHANGES.md`.
+
+## Amendment — 2026-12-13 23:11 EST: implemented
+
+Every step is done and its Done when holds. Tag `v0.14.4` is pushed,
+and Felt pins it next (Felt's profiles plan, step 2).
+
+- Step 1, the state: 4c9ab4e.
+- Step 2, the field: 4ec1489.
+- Step 3, the list: d609bdc.
+- Step 4, the confirm modal: 49198c1.
+- Step 5, the release: 9c43a98 (the spec amendment) and 438cc27 (0.14.4, tagged `v0.14.4`).
+
+The departures from the plan are in `CHANGES.md` (bb195e7 and 7a1e973).
