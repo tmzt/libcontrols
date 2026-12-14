@@ -616,3 +616,28 @@ Choice label (`docs/design/20261207_01_CHOICE_LABEL_PLAN.md`).
   `MouseEvent::Click` only, as `Button` activates. A tap that the host
   sends as Down, Up and Click now moves one step; it moved two before.
   Down no longer steps.
+
+## 0.14.4 — 2026-12-13 (this commit, tag v0.14.4)
+
+Editable dropdown and confirm modal
+(`docs/design/20261213_01_EDITABLE_DROPDOWN_PLAN.md`).
+
+- Added: `EditableDropdownState<V>`, run-time `(label, value)` items, a
+  selection and an edit: `new`, `set_items` (the selection stays on its
+  value, else the first item), `select_value`, `selected`,
+  `selected_index`, `items`, `len`, `is_empty`, `version`, `is_open`,
+  `close`, `editing`, `draft`, `set_draft`, `confirm`, `cancel`; and
+  `DropdownEdit<V>` (`Add`, `Rename(V)`; `#[non_exhaustive]`).
+- Added: `EditableDropdown<V>` (`#[non_exhaustive]`), the selected label in
+  a field opening a list, with `on_select`, `on_add`, `on_rename`,
+  `on_remove` (add and rename may refuse a name with a note),
+  `with_placeholder`, `with_empty_text`, `with_font_size`,
+  `with_text_color`, the parts `FIELD`, `EDIT`, `ADD`, `CONFIRM`, `CANCEL`,
+  and `ReadValue<V>` for `V: Default`.
+- Added: `EditableDropdownList<V>`, the list as a layer of the modal stack,
+  and `Router::attach_editable_dropdown(id, state, viewport)`.
+- Added: `ConfirmModal` (`new`, `with_confirm_text`, `with_cancel_text`,
+  `destructive`, `on_answer`, `with_options`), a title, a message and two
+  buttons answered once through a callback, and `ConfirmModalOptions`
+  (`#[non_exhaustive]`: `card_bg`, `button_bg`, `destructive_color`,
+  `corner_radius`, `font_size`).
