@@ -724,3 +724,12 @@ New planned work, asked for by the owner for an app's file browser:
 `TreeState` and `TreeView`, nested rows an app supplies, with
 expand and collapse, one selection, arrow keys, lazily loaded children
 and only the rows in view drawn. Additive, released as 0.14.3.
+
+## 2026-12-13 22:17 EST — Editable dropdown and confirm modal (plan 20261213_01_EDITABLE_DROPDOWN_PLAN)
+
+New planned work, asked for by the owner for Felt's named profiles:
+`EditableDropdownState<V>` and `EditableDropdown<V>`, run-time items in a
+field whose list opens as a layer of the modal stack, with add, rename and
+remove each turned on by a callback that may refuse a name with a note;
+and `ConfirmModal`, a title, a message and two buttons answered through a
+callback. Additive, released as 0.14.4.
