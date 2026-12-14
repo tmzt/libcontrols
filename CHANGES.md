@@ -733,3 +733,38 @@ field whose list opens as a layer of the modal stack, with add, rename and
 remove each turned on by a callback that may refuse a name with a note;
 and `ConfirmModal`, a title, a message and two buttons answered through a
 callback. Additive, released as 0.14.4.
+
+## 2026-12-13 22:28 EST — Editable dropdown, steps 1 to 4: departures
+
+`docs/design/20261213_01_EDITABLE_DROPDOWN_PLAN.md`.
+- **Decision 12's `ModalTransition::None` does not exist**; `Instant` is
+  the transition that opens and closes at once. `push_modal` uses the
+  stack's default transition, so an app that wants the confirm modal at
+  once pushes it with `push_modal_with(id, modal, ModalTransition::Instant)`.
+  The dropdown's list always opens with `Instant`, as a popup menu does.
+- **`ReadValue<V>` for `EditableDropdown<V>` needs `V: Default`** (decision
+  6): with no items there is no selected value, so it reads `V::default()`.
+  `EditableDropdownState::selected` stays the `Option`.
+- **The confirm modal's title is drawn twice, the second 0.6 px right**
+  (decision 11): `DrawContext` has no bold face.
+- **The confirm modal is laid out at construction with the default
+  measures, and again at draw** when the font size, the accent or the
+  measured height changes, so the card holds the text as the real face
+  wraps it. Its layer filter reads the card's current rect. The card has
+  no border.
+- **Part constants**: `EditableDropdown::FIELD`, `EDIT`, `ADD`, `CONFIRM`
+  and `CANCEL`, as `EditableLabel`'s; a list row's parts are
+  `ControlPart::Custom(index * 4 + k)`, `k` 0 select, 1 rename, 2 remove.
+- **Keys**: Enter or Space on the focused, closed control opens the list;
+  in the list Up and Down move the highlight and Enter or Space select it.
+- **The focus at an edit's start** (decision 4) comes from the router: the
+  press on + focuses the control, and a rename starts from the list the
+  field's tap opened, which focused it. The control has no call of its own
+  to take the focus.
+- **The list**: the selected row's radio mark is drawn in `check_color`, the
+  others' empty dot in the text colour; the highlight is under the hovered
+  or pressed row; a press that moves more than 8 px scrolls the list and
+  does nothing on its Click.
+- **The note** is drawn 2 px under the control, 4 px in, cut to the
+  control's width less 8 px. A click that only moves the edit's cursor
+  moves the version and keeps the note.
