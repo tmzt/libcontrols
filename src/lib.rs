@@ -592,6 +592,31 @@ mod tests {
         assert_eq!(router.focused(), None);
     }
 
+    /// A tap is Down, Up and Click; each stepping control moves one step.
+    #[test]
+    fn one_tap_on_an_arrow_is_one_step() {
+        fn tap(router: &mut Router, pos: [f32; 2]) {
+            let button = MouseButton::Left;
+            router.deliver_mouse(MouseEvent::Down { pos, button });
+            router.deliver_mouse(MouseEvent::Up { pos, button });
+            router.deliver_mouse(MouseEvent::Click { pos, button });
+        }
+        let sel =
+            SelectableLabel::from_static(&["A", "B", "C", "D"], Rect::new(0.0, 0.0, 300.0, 36.0));
+        let items = ["A", "B", "C", "D"].map(|s| (s.to_string(), s)).to_vec();
+        let state = ChoiceState::new(items, 0);
+        let choice = ChoiceLabel::new(state.clone(), Rect::new(0.0, 50.0, 300.0, 36.0));
+        let mut router = Router::new();
+        router.add(None, sel.clone());
+        router.add(None, choice);
+        tap(&mut router, [295.0, 18.0]);
+        assert_eq!(sel.selected_index(), 1, "the selectable label steps once");
+        tap(&mut router, [295.0, 68.0]);
+        assert_eq!(state.selected_index(), 1, "the choice label steps once");
+        tap(&mut router, [5.0, 18.0]);
+        assert_eq!(sel.selected_index(), 0, "and back once");
+    }
+
     #[test]
     fn a_drag_keeps_hold_of_its_slider_across_frames() {
         let top = Slider::new(0.5, 0.0, 1.0, Rect::new(0.0, 0.0, 200.0, 20.0));

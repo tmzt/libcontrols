@@ -265,6 +265,12 @@ fn in_a_router_a_click_on_the_right_chevron_changes_the_selection() {
         pos: RIGHT,
         button: MouseButton::Left,
     });
+    // It steps on the Click, as a Button activates: one tap, one step.
+    assert_eq!(selected(&state).as_deref(), Some("a"));
+    router.deliver_mouse(MouseEvent::Click {
+        pos: RIGHT,
+        button: MouseButton::Left,
+    });
     assert_eq!(selected(&state).as_deref(), Some("b"));
     let label = router.get::<ChoiceLabel<String>>(id).expect("the node");
     assert_eq!(label.shown_text(), "B");

@@ -475,11 +475,9 @@ impl<T: 'static> HostedControl for SelectableLabel<T> {
     fn handle_mouse(&self, event: &MouseEvent, ctx: &EventContext) -> Option<ControlAction> {
         let hit_part = ctx.part;
         match event {
+            // A tap delivers Down, Up and Click: a step on the Click only, so
+            // one tap is one step.
             MouseEvent::Click {
-                button: MouseButton::Left,
-                ..
-            }
-            | MouseEvent::Down {
                 button: MouseButton::Left,
                 ..
             } => match hit_part {

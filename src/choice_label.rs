@@ -524,11 +524,9 @@ impl<V: Clone + PartialEq + 'static> HostedControl for ChoiceLabel<V> {
             return None;
         }
         match event {
+            // A tap delivers Down, Up and Click: a step on the Click only, so
+            // one tap is one step.
             MouseEvent::Click {
-                button: MouseButton::Left,
-                ..
-            }
-            | MouseEvent::Down {
                 button: MouseButton::Left,
                 ..
             } => match ctx.part {
