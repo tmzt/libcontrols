@@ -1,7 +1,7 @@
 ---
 title: An editable dropdown with add, rename and remove as callbacks, and a basic confirm modal
 date: 2026-12-13
-status: Draft
+status: In implementation
 covers: "EditableDropdownState<V> (run-time (label, value) items, the selection, a version, the edit draft) and EditableDropdown<V> (the selected label in a field with a down chevron, opening a list layer on the modal stack). Each option is turned on by giving its callback: select; add (a + button turning the field into a one-line edit); rename (a pencil on each list row, editing that row's name in the field); remove (an X on each list row). Add and rename callbacks may refuse a name with a message the control shows. ConfirmModal: a title, a message and two buttons, the confirming one optionally destructive, answering through a callback. Released as 0.14.4 (additive)."
 sources:
   - "The owner, 2026-12-13, for Felt's named profiles: \"add named profiles in settings with selectable label or dropdown ... add + button should be editable dropdown control in libcontrols\"; then \"write it as an EditableDropdown with the X and rename options enabled as callbacks, plan in libcontrols ... basic ConfirmModal\"."
@@ -313,3 +313,9 @@ built one from `ModalDialog`, which is what this one is too.
    (`EditableDropdown`) and 6.23 (`ConfirmModal`). The version becomes
    0.14.4, with its `VERSIONS.md` entry, tagged `v0.14.4`. **Done when:**
    the tag is pushed and Felt can pin it.
+
+## Amendment — 2026-12-13 22:20 EST: implementation has started; the document is now immutable
+
+Implementation has started with step 1, in the commit that sets `status:
+In implementation`. This document is now immutable: it changes only on the
+owner's explicit instruction. Departures are recorded in `CHANGES.md`.

@@ -10,6 +10,7 @@ pub mod copy_label;
 pub mod drawer;
 pub mod ease;
 pub mod edit;
+pub mod editable_dropdown;
 pub mod editable_label;
 pub mod event;
 pub mod filter;
@@ -54,6 +55,7 @@ pub use drawer::{
 };
 pub use ease::{CubicBezier, hermite_ease};
 pub use edit::{Edit, EditState};
+pub use editable_dropdown::{DropdownEdit, EditableDropdownState};
 pub use editable_label::{
     EditableLabel, EditableLabelEvent, EditableLabelOptions, EditableLabelParts,
     EditableLabelResolved, EditableLabelState, EditableLabelTheme,
