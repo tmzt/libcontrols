@@ -609,3 +609,10 @@ Choice label (`docs/design/20261207_01_CHOICE_LABEL_PLAN.md`).
   stops and dims), draws `empty_text` muted with no items, and can draw its
   chevrons as icon glyphs (`with_chevron_icons`), with line chevrons for a
   glyph the face lacks. `ReadValue<Option<V>>`.
+
+## 0.14.3 — 2026-12-13 (this commit, tag v0.14.3)
+
+- Fixed: `SelectableLabel`, `ChoiceLabel` and `ArrowLabel` step on a left
+  `MouseEvent::Click` only, as `Button` activates. A tap that the host
+  sends as Down, Up and Click now moves one step; it moved two before.
+  Down no longer steps.
