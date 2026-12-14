@@ -9,10 +9,6 @@
 //! callback may refuse a name with a note, which the control shows under
 //! the field while the edit stays open.
 
-// Step 1 (the state) lands before the control and its list, which use the
-// crate-private parts; this goes when they do.
-#![allow(dead_code)]
-
 use std::cell::Cell;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -22,16 +18,21 @@ use libmsdf::drawlist::{DrawList, LINE_BOX_RATIO, SdfInstance, SdfKind};
 
 use crate::control::HostedControl;
 use crate::edit::{Edit, EditState};
-use crate::editable_label::{EditableLabelTheme, draw_check, draw_x};
+use crate::editable_label::{EditableLabelTheme, draw_check, draw_pencil, draw_x};
 use crate::event::{
     ControlAction, ControlPart, EventContext, FocusEvent, Key, KeyboardEvent, MouseButton,
     MouseEvent,
 };
 use crate::flags::{NodeFlags, NodeState};
 use crate::handle::ReadValue;
-use crate::modal::{ModalState, ModalTransition};
+use crate::modal::{
+    LayerContext, LayerFilter, LayerShape, Modal, ModalError, ModalLayerFilter, ModalOptions,
+    ModalState, ModalTransition,
+};
+use crate::popup_menu::{PopupMenuTheme, draw_radio};
 use crate::rect::{Rect, TextAlign};
 use crate::ring::{GlowRingStyle, draw_glowing_ring};
+use crate::router::Router;
 use crate::scrollbar::cut_to_fit;
 use crate::symbol::Symbol;
 use crate::traits::{DrawContext, DrawControl};
@@ -931,6 +932,458 @@ impl<V: Clone + PartialEq + Send + Sync + 'static> HostedControl for EditableDro
 impl<V: Clone + PartialEq + Default + Send + Sync + 'static> ReadValue<V> for EditableDropdown<V> {
     fn read_value(&self) -> V {
         self.state.selected().map(|(_, v)| v).unwrap_or_default()
+    }
+}
+
+/// How far a press may move before it scrolls the list instead.
+const PRESS_SLOP: f32 = 8.0;
+
+/// The parts of one list row.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct RowRects {
+    pub(crate) mark: Rect,
+    pub(crate) label: Rect,
+    pub(crate) rename: Option<Rect>,
+    pub(crate) remove: Option<Rect>,
+}
+
+/// An editable dropdown's list: every item as a row, each with its own
+/// buttons, drawn as a layer of the router's modal stack. The app does not
+/// make one: [`Router::attach_editable_dropdown`] does.
+pub struct EditableDropdownList<V: 'static> {
+    state: Arc<EditableDropdownState<V>>,
+    /// The viewport the list stays inside.
+    viewport: Rect,
+}
+
+impl<V> Clone for EditableDropdownList<V> {
+    fn clone(&self) -> Self {
+        Self {
+            state: Arc::clone(&self.state),
+            viewport: self.viewport,
+        }
+    }
+}
+
+impl<V> fmt::Debug for EditableDropdownList<V> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EditableDropdownList")
+            .field("state", &self.state)
+            .field("viewport", &self.viewport)
+            .finish()
+    }
+}
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> EditableDropdownList<V> {
+    /// The list over `state`, inside `viewport`.
+    fn new(state: Arc<EditableDropdownState<V>>, viewport: Rect) -> Self {
+        Self { state, viewport }
+    }
+
+    /// Where the list and its rows go for `theme`: below the anchor, or
+    /// above it when there is more room there, scrolling when the rows do
+    /// not fit.
+    fn layout(&self, theme: &PopupMenuTheme) -> ListLayout {
+        let n = self.state.len();
+        let (anchor, scroll) = {
+            let list = self.state.list();
+            (list.anchor, list.scroll)
+        };
+        let vp = self.viewport;
+        let (ih, pad, m, off) = (theme.item_height, theme.padding, theme.margin, theme.offset);
+        let content_h = 2.0 * pad + n as f32 * ih;
+        let below_y = anchor.bottom() + off;
+        let room_below = (vp.bottom() - m - below_y).max(0.0);
+        let room_above = (anchor.y - off - (vp.y + m)).max(0.0);
+        let (y, h, above) = if content_h <= room_below {
+            (below_y, content_h, false)
+        } else if room_above > room_below {
+            let h = content_h.min(room_above);
+            (anchor.y - off - h, h, true)
+        } else {
+            (below_y, room_below, false)
+        };
+        let w = anchor.w.min((vp.w - 2.0 * m).max(0.0));
+        let x = anchor.x.min(vp.right() - m - w).max(vp.x + m);
+        let frame = Rect::new(x, y, w, h);
+        let inner = frame.pad(-pad);
+        let max_scroll = (content_h - h).max(0.0);
+        let scroll = scroll.clamp(0.0, max_scroll);
+        let rows = (0..n)
+            .map(|i| Rect::new(inner.x, inner.y + i as f32 * ih - scroll, inner.w, ih))
+            .collect();
+        ListLayout {
+            frame,
+            inner,
+            rows,
+            max_scroll,
+            above,
+        }
+    }
+
+    /// The last drawn layout, or one from the default theme before a draw.
+    fn current_layout(&self) -> ListLayout {
+        let last = self.state.list().layout.clone();
+        last.unwrap_or_else(|| self.layout(&PopupMenuTheme::default()))
+    }
+
+    /// A row's mark, label and buttons.
+    fn row_rects(&self, row: Rect, n: usize) -> RowRects {
+        let (has_rename, has_remove) = {
+            let c = self.state.callbacks();
+            (c.rename.is_some(), c.remove.is_some())
+        };
+        let side = row.h;
+        let mut right = row.right();
+        let remove = (has_remove && n > 1).then(|| {
+            right -= side;
+            Rect::new(right, row.y, side, row.h)
+        });
+        let rename = has_rename.then(|| {
+            right -= side;
+            Rect::new(right, row.y, side, row.h)
+        });
+        let mark = Rect::new(row.x, row.y, side.min(row.w), row.h);
+        let label = Rect::new(mark.right(), row.y, (right - mark.right()).max(0.0), row.h);
+        RowRects {
+            mark,
+            label,
+            rename,
+            remove,
+        }
+    }
+
+    /// The row and its part under `pos`, by the last drawn layout.
+    fn part_at(&self, pos: [f32; 2]) -> Option<(usize, RowPart)> {
+        let layout = self.current_layout();
+        if !layout.inner.contains(pos) {
+            return None;
+        }
+        let n = layout.rows.len();
+        let i = layout.rows.iter().position(|r| r.contains(pos))?;
+        let rects = self.row_rects(layout.rows[i], n);
+        let part = if rects.remove.is_some_and(|r| r.contains(pos)) {
+            RowPart::Remove
+        } else if rects.rename.is_some_and(|r| r.contains(pos)) {
+            RowPart::Rename
+        } else {
+            RowPart::Select
+        };
+        Some((i, part))
+    }
+
+    /// Acts on a row's part: select, rename or remove. The list closes
+    /// first; a callback runs with none of the state's locks held.
+    fn act(&self, index: usize, part: RowPart) -> Option<ControlAction> {
+        let (_, value) = self.state.item(index)?;
+        self.state.close();
+        match part {
+            RowPart::Select => {
+                self.state.set_index(index);
+                let select = self.state.callbacks().select.clone();
+                if let Some(f) = select {
+                    f(&value);
+                }
+            }
+            RowPart::Rename => self.state.begin_rename(value),
+            RowPart::Remove => {
+                let remove = self.state.callbacks().remove.clone();
+                if let Some(f) = remove {
+                    f(&value);
+                }
+            }
+        }
+        Some(ControlAction::Activated {
+            part: row_part(index, part),
+        })
+    }
+
+    fn scroll_by(&self, dy: f32) {
+        let max = self.current_layout().max_scroll;
+        let mut list = self.state.list();
+        let to = (list.scroll + dy).clamp(0.0, max);
+        if to != list.scroll {
+            list.scroll = to;
+            drop(list);
+            self.state.bump();
+        }
+    }
+}
+
+/// A row's part as a `ControlPart`: `Custom(index * 4 + k)`, `k` 0 for
+/// select, 1 rename, 2 remove.
+fn row_part(index: usize, part: RowPart) -> ControlPart {
+    let k = match part {
+        RowPart::Select => 0,
+        RowPart::Rename => 1,
+        RowPart::Remove => 2,
+    };
+    ControlPart::Custom((index as u32) * 4 + k)
+}
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> DrawControl for EditableDropdownList<V> {
+    fn draw(&self, list: &mut DrawList, ctx: &DrawContext) {
+        let r = ctx.theme.popup_menu;
+        let et = ctx.theme.editable_label;
+        let layout = self.layout(&r);
+        let (hover, press) = {
+            let mut inner = self.state.list();
+            inner.scroll = inner.scroll.clamp(0.0, layout.max_scroll);
+            inner.layout = Some(layout.clone());
+            (inner.hover, inner.press)
+        };
+        let frame = layout.frame;
+        let font_size = ctx.font_size(r.font_size);
+        let line_box_h = font_size * LINE_BOX_RATIO;
+        let text_col = ctx.text_color(r.text_color);
+        let check_col = r.check_color.unwrap_or(ctx.theme.accent_color);
+        let muted = ctx.theme.muted_text_color;
+        let pressed = match press {
+            ListPress::At(i, _) => Some(i),
+            _ => None,
+        };
+
+        if r.shadow[3] > 0.0 {
+            list.push(SdfInstance {
+                kind: rounded(r.corner_radius),
+                position: [frame.x, frame.y + r.shadow_offset],
+                size: frame.size(),
+                color: r.shadow,
+                anim: 0,
+            });
+        }
+        list.push(SdfInstance {
+            kind: rounded(r.corner_radius),
+            position: frame.pos(),
+            size: frame.size(),
+            color: r.bg,
+            anim: 0,
+        });
+        if r.border_thickness > 0.0 {
+            list.push(SdfInstance {
+                kind: SdfKind::Outline {
+                    radius: r.corner_radius,
+                    thickness: r.border_thickness,
+                },
+                position: frame.pos(),
+                size: frame.size(),
+                color: r.border,
+                anim: 0,
+            });
+        }
+
+        let items = self.state.items();
+        let selected = self.state.selected_index();
+        let n = items.len();
+        list.push_clip(layout.inner.pos(), layout.inner.size());
+        for (i, ((label, _), row)) in items.iter().zip(&layout.rows).enumerate() {
+            if row.bottom() < layout.inner.y || row.y > layout.inner.bottom() {
+                continue;
+            }
+            if hover == Some(i) || pressed == Some(i) {
+                list.push(SdfInstance {
+                    kind: rounded((r.corner_radius - r.padding * 0.5).max(0.0)),
+                    position: row.pos(),
+                    size: row.size(),
+                    color: r.highlight,
+                    anim: 0,
+                });
+            }
+            let rects = self.row_rects(*row, n);
+            let (dot, mark_col) = if i == selected {
+                (r.radio_dot_radius, check_col)
+            } else {
+                (r.radio_empty_dot_radius, text_col)
+            };
+            draw_radio(
+                list,
+                rects.mark.center(),
+                r.radio_radius,
+                r.radio_thickness,
+                dot,
+                mark_col,
+                mark_col,
+            );
+            let room = (rects.label.w - r.item_padding * 0.5).max(0.0);
+            let shown = cut_to_fit(label, room, |t| ctx.text_advance(t, font_size));
+            if ctx.text_advance(&shown, font_size) <= room {
+                let pen = [rects.label.x, row.y + (row.h - line_box_h) * 0.5];
+                ctx.draw_text(list, &shown, pen, font_size, text_col);
+            }
+            if let Some(rename) = rects.rename {
+                let col = et.pencil_color.unwrap_or(muted);
+                draw_pencil(list, rename.center(), et.icon_size, et.icon_thickness, col);
+            }
+            if let Some(remove) = rects.remove {
+                draw_x(
+                    list,
+                    remove.center(),
+                    et.icon_size,
+                    et.icon_thickness,
+                    muted,
+                );
+            }
+        }
+        list.push_clip_end();
+    }
+}
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> HostedControl for EditableDropdownList<V> {
+    fn bounds(&self) -> Rect {
+        self.current_layout().frame
+    }
+
+    /// The list's frame: a row's part as `Custom(index * 4 + k)` (`k` 0
+    /// select, 1 rename, 2 remove), the rest as `Body`.
+    fn hit_test(&self, pos: [f32; 2]) -> Option<(ControlPart, f32)> {
+        if !self.current_layout().frame.contains(pos) {
+            return None;
+        }
+        let part = self
+            .part_at(pos)
+            .map_or(ControlPart::Body, |(i, p)| row_part(i, p));
+        Some((part, 0.0))
+    }
+
+    fn handle_mouse(&self, event: &MouseEvent, _ctx: &EventContext) -> Option<ControlAction> {
+        match *event {
+            MouseEvent::Move { pos } => {
+                let hover = self.part_at(pos).map(|(i, _)| i);
+                let mut list = self.state.list();
+                if list.hover != hover {
+                    list.hover = hover;
+                    drop(list);
+                    self.state.bump();
+                }
+                None
+            }
+            MouseEvent::Down { pos, .. } => {
+                let at = self.part_at(pos);
+                {
+                    let mut list = self.state.list();
+                    list.press = at.map_or(ListPress::Cancelled, |(i, p)| ListPress::At(i, p));
+                    list.hover = at.map(|(i, _)| i);
+                }
+                self.state.bump();
+                None
+            }
+            MouseEvent::Drag {
+                start_pos,
+                current_pos,
+                delta,
+                ..
+            } => {
+                let moved = (current_pos[0] - start_pos[0]).hypot(current_pos[1] - start_pos[1]);
+                if moved > PRESS_SLOP {
+                    let mut list = self.state.list();
+                    list.press = ListPress::Cancelled;
+                    list.hover = None;
+                }
+                self.scroll_by(-delta[1]);
+                None
+            }
+            MouseEvent::Scroll { delta, .. } => {
+                self.scroll_by(-delta[1] * PopupMenuTheme::default().item_height);
+                None
+            }
+            MouseEvent::ScrollPixels { delta, .. } => {
+                self.scroll_by(-delta[1]);
+                None
+            }
+            MouseEvent::Click {
+                pos,
+                button: MouseButton::Left,
+            } => {
+                let at = self.part_at(pos);
+                let press = std::mem::take(&mut self.state.list().press);
+                match (at, press) {
+                    (Some((i, p)), ListPress::None) => self.act(i, p),
+                    (Some((i, p)), ListPress::At(j, q)) if (i, p) == (j, q) => self.act(i, p),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Up and Down move the highlight; Enter or Space selects it. Escape
+    /// and Back are the layer's: they close the list.
+    fn handle_keyboard(&self, event: &KeyboardEvent, _ctx: &EventContext) -> Option<ControlAction> {
+        if !event.is_down() {
+            return None;
+        }
+        let n = self.state.len();
+        if n == 0 {
+            return None;
+        }
+        let hover = self.state.list().hover;
+        let to = match event.key()? {
+            Key::Down => hover.map_or(0, |h| (h + 1).min(n - 1)),
+            Key::Up => hover.map_or(n - 1, |h| h.saturating_sub(1)),
+            Key::Enter | Key::Space => {
+                let at = hover.unwrap_or_else(|| self.state.selected_index());
+                return self.act(at, RowPart::Select);
+            }
+            _ => return None,
+        };
+        self.state.list().hover = Some(to);
+        self.state.bump();
+        None
+    }
+
+    /// The pointer left the list: no highlight.
+    fn set_hover(&self, hover: Option<ControlPart>) {
+        if hover.is_none() {
+            self.state.list().hover = None;
+        }
+    }
+
+    fn default_flags(&self) -> NodeFlags {
+        NodeFlags::NONE
+    }
+}
+
+/// The list's frame as last laid out: the layer filter's inside.
+struct ListShape<V: 'static>(EditableDropdownList<V>);
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> LayerShape for ListShape<V> {
+    fn contains(&self, pos: [f32; 2]) -> bool {
+        self.0.current_layout().frame.contains(pos)
+    }
+}
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> Modal for EditableDropdownList<V> {
+    /// No backdrop; an outside tap, Escape or Back closes it.
+    fn options(&self) -> ModalOptions {
+        ModalOptions::default().with_backdrop(None)
+    }
+
+    fn filter_layer(&self, layer: &LayerContext) -> Box<dyn LayerFilter> {
+        Box::new(ModalLayerFilter::new(
+            ListShape(self.clone()),
+            layer.clone(),
+        ))
+    }
+}
+
+impl Router {
+    /// Attach the list of the dropdown over `state` to the installed modal
+    /// stack as entry `id`, inside `viewport`: from now on a tap on the
+    /// dropdown's field pushes that entry and the stack draws the list as
+    /// its layer, above a `ModalDialog` that holds the control. Attaching
+    /// an id again replaces it.
+    pub fn attach_editable_dropdown<V: Clone + PartialEq + Send + Sync + 'static>(
+        &mut self,
+        id: impl Into<Symbol>,
+        state: Arc<EditableDropdownState<V>>,
+        viewport: Rect,
+    ) -> Result<(), ModalError> {
+        let id = id.into();
+        let (_, stack) = self.modal_stack().ok_or(ModalError::NoStack)?;
+        state.bind(Arc::clone(stack.state()), id);
+        let list = EditableDropdownList::new(state, viewport);
+        stack.attach(id, Box::new(move || Box::new(list.clone())));
+        Ok(())
     }
 }
 

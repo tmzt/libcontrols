@@ -842,7 +842,7 @@ fn draw_check(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
 
 /// A radio mark centred on `c`: a ring of outer radius `r` and stroke
 /// `t`, and a dot of radius `dot` (clamped inside the ring; none if <= 0).
-fn draw_radio(
+pub(crate) fn draw_radio(
     list: &mut DrawList,
     c: [f32; 2],
     r: f32,
