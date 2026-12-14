@@ -13,14 +13,31 @@
 // crate-private parts; this goes when they do.
 #![allow(dead_code)]
 
+use std::cell::Cell;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
-use crate::edit::EditState;
+use libmsdf::drawlist::{DrawList, LINE_BOX_RATIO, SdfInstance, SdfKind};
+
+use crate::control::HostedControl;
+use crate::edit::{Edit, EditState};
+use crate::editable_label::{EditableLabelTheme, draw_check, draw_x};
+use crate::event::{
+    ControlAction, ControlPart, EventContext, FocusEvent, Key, KeyboardEvent, MouseButton,
+    MouseEvent,
+};
+use crate::flags::{NodeFlags, NodeState};
+use crate::handle::ReadValue;
 use crate::modal::{ModalState, ModalTransition};
-use crate::rect::Rect;
+use crate::rect::{Rect, TextAlign};
+use crate::ring::{GlowRingStyle, draw_glowing_ring};
+use crate::scrollbar::cut_to_fit;
 use crate::symbol::Symbol;
+use crate::traits::{DrawContext, DrawControl};
+
+/// Horizontal text padding in the edit, as `Edit` uses.
+const PAD_H: f32 = 4.0;
 
 /// What an editable dropdown's field is editing.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,7 +171,7 @@ impl<V: Clone + PartialEq + Send + Sync + 'static> EditableDropdownState<V> {
         })
     }
 
-    fn bump(&self) {
+    pub(crate) fn bump(&self) {
         self.version.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -365,8 +382,7 @@ impl<V: Clone + PartialEq + Send + Sync + 'static> EditableDropdownState<V> {
         self.draft_changed();
     }
 
-    /// The draft or its cursor changed (typed keys, a soft keyboard): any
-    /// note clears.
+    /// The draft changed (typed keys, a soft keyboard): any note clears.
     pub(crate) fn draft_changed(&self) {
         self.edit.lock().unwrap().note = None;
         self.bump();
@@ -460,6 +476,461 @@ impl<V: Clone + PartialEq + Send + Sync + 'static> EditableDropdownState<V> {
     pub(crate) fn set_callbacks(&self, f: impl FnOnce(&mut Callbacks<V>)) {
         f(&mut self.callbacks.write().unwrap());
         self.bump();
+    }
+}
+
+/// Padding before the closed field's label and after its chevron.
+const FIELD_PAD: f32 = 8.0;
+
+/// The note's size against the font size.
+const NOTE_SCALE: f32 = 0.85;
+
+/// Where an editable dropdown's parts are, for its current mode.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct DropdownParts {
+    /// The field: the selected label (closed) or the edit.
+    pub(crate) field: Rect,
+    /// The + (closed, with an add callback) or the check (editing).
+    pub(crate) button: Option<Rect>,
+    /// The X, while editing.
+    pub(crate) cancel: Option<Rect>,
+}
+
+/// The selected label in a field with a down chevron; a tap opens every
+/// item as a list. Add, rename and remove are turned on by giving their
+/// callbacks (`on_add`, `on_rename`, `on_remove`).
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct EditableDropdown<V: 'static> {
+    /// The items, selection, edit and callbacks, shared with the app and
+    /// the list.
+    pub state: Arc<EditableDropdownState<V>>,
+    /// Bounding rectangle: the field and, with an add callback, the +.
+    pub rect: Rect,
+    /// Drawn, in the placeholder colour, over an empty draft.
+    pub placeholder: String,
+    /// Drawn, muted, with no items.
+    pub empty_text: String,
+    /// `None`: the theme's `default_font_size`.
+    pub font_size: Option<f32>,
+    /// `None`: the theme's `text_color`.
+    pub text_color: Option<[f32; 4]>,
+    /// The theme of the last draw, for hit testing.
+    last: Cell<EditableLabelTheme>,
+}
+
+impl<V> fmt::Debug for EditableDropdown<V> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EditableDropdown")
+            .field("state", &self.state)
+            .field("rect", &self.rect)
+            .field("placeholder", &self.placeholder)
+            .field("empty_text", &self.empty_text)
+            .field("font_size", &self.font_size)
+            .field("text_color", &self.text_color)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> EditableDropdown<V> {
+    /// The closed field (a tap on it while editing is the edit's).
+    pub const FIELD: ControlPart = ControlPart::Value;
+    /// The field while editing (`Edit`'s part).
+    pub const EDIT: ControlPart = ControlPart::NumericBox;
+    /// The +, with an add callback.
+    pub const ADD: ControlPart = ControlPart::Custom(0x4544_0001);
+    /// The check, while editing.
+    pub const CONFIRM: ControlPart = ControlPart::Custom(0x4544_0002);
+    /// The X, while editing.
+    pub const CANCEL: ControlPart = ControlPart::Custom(0x4544_0003);
+
+    /// A dropdown over `state` in `rect`: no callbacks, "New name" as the
+    /// placeholder and "None" with no items.
+    pub fn new(state: Arc<EditableDropdownState<V>>, rect: Rect) -> Self {
+        Self {
+            state,
+            rect,
+            placeholder: "New name".into(),
+            empty_text: "None".into(),
+            font_size: None,
+            text_color: None,
+            last: Cell::new(EditableLabelTheme::default()),
+        }
+    }
+
+    /// Called with an item's value when its row is tapped; the selection
+    /// has already moved to it.
+    pub fn on_select(self, f: impl Fn(&V) + Send + Sync + 'static) -> Self {
+        self.state.set_callbacks(|c| c.select = Some(Arc::new(f)));
+        self
+    }
+
+    /// Turns on add: a + right of the field starts a one-line edit, and a
+    /// confirmed non-empty trimmed name is given to `f`. `Err(note)`
+    /// refuses it and keeps the edit open with the note shown.
+    pub fn on_add(self, f: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static) -> Self {
+        self.state.set_callbacks(|c| c.add = Some(Arc::new(f)));
+        self
+    }
+
+    /// Turns on rename: a pencil on each list row edits that item's name
+    /// in the field, and a confirmed new name is given to `f` with the
+    /// item's value. `Err(note)` refuses it, as for add.
+    pub fn on_rename(
+        self,
+        f: impl Fn(&V, &str) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Self {
+        self.state.set_callbacks(|c| c.rename = Some(Arc::new(f)));
+        self
+    }
+
+    /// Turns on remove: an X on each list row (but the only one) calls `f`
+    /// with that item's value; the list has already closed.
+    pub fn on_remove(self, f: impl Fn(&V) + Send + Sync + 'static) -> Self {
+        self.state.set_callbacks(|c| c.remove = Some(Arc::new(f)));
+        self
+    }
+
+    /// The text drawn over an empty draft.
+    pub fn with_placeholder(mut self, text: impl Into<String>) -> Self {
+        self.placeholder = text.into();
+        self
+    }
+
+    /// The text drawn, muted, with no items.
+    pub fn with_empty_text(mut self, text: impl Into<String>) -> Self {
+        self.empty_text = text.into();
+        self
+    }
+
+    /// Override the theme's font size.
+    pub fn with_font_size(mut self, size: f32) -> Self {
+        self.font_size = Some(size);
+        self
+    }
+
+    /// Override the theme's text colour.
+    pub fn with_text_color(mut self, color: [f32; 4]) -> Self {
+        self.text_color = Some(color);
+        self
+    }
+
+    /// The parts' rects for the current mode and `theme`.
+    pub(crate) fn parts(&self, theme: &EditableLabelTheme) -> DropdownParts {
+        let r = self.rect;
+        let bw = theme.button_width.clamp(0.0, r.w.max(0.0));
+        if self.state.is_editing() {
+            let check = Rect::new(r.right() - bw, r.y, bw, r.h);
+            let x_start = (check.x - bw).max(r.x);
+            let cancel = Rect::new(x_start, r.y, check.x - x_start, r.h);
+            let field_w = (cancel.x - theme.gap - r.x).max(0.0);
+            return DropdownParts {
+                field: Rect::new(r.x, r.y, field_w, r.h),
+                button: Some(check),
+                cancel: Some(cancel),
+            };
+        }
+        if self.state.callbacks().add.is_some() {
+            let plus = Rect::new(r.right() - bw, r.y, bw, r.h);
+            let field_w = (plus.x - theme.gap - r.x).max(0.0);
+            DropdownParts {
+                field: Rect::new(r.x, r.y, field_w, r.h),
+                button: Some(plus),
+                cancel: None,
+            }
+        } else {
+            DropdownParts {
+                field: r,
+                button: None,
+                cancel: None,
+            }
+        }
+    }
+
+    /// The edit over the draft, in `rect`.
+    fn edit_field(&self, theme: &EditableLabelTheme, rect: Rect) -> Edit {
+        Edit {
+            state: self.state.draft_state().clone(),
+            rect,
+            align: TextAlign::Left,
+            font_size: self.font_size,
+            text_color: self.text_color,
+            bg_color: Some(theme.field_bg),
+            border_color: Some(theme.field_border),
+            border_thickness: theme.field_border_thickness,
+            corner_radius: None,
+            glow_style: None,
+        }
+    }
+
+    /// The edit at its place for the last drawn theme.
+    fn last_edit_field(&self) -> Edit {
+        let theme = self.last.get();
+        self.edit_field(&theme, self.parts(&theme).field)
+    }
+
+    /// Whether the trimmed draft is empty (the check takes no taps).
+    fn draft_is_blank(&self) -> bool {
+        self.state.draft().is_none_or(|d| d.trim().is_empty())
+    }
+
+    /// The note's text, pen, size and colour, cut to the control's width.
+    pub(crate) fn note_run(&self, ctx: &DrawContext) -> Option<(String, [f32; 2], f32, [f32; 4])> {
+        let note = self.state.note()?;
+        let theme = &ctx.theme.editable_label;
+        let size = ctx.font_size(self.font_size) * NOTE_SCALE;
+        let text = cut_to_fit(&note, (self.rect.w - 2.0 * PAD_H).max(0.0), |t| {
+            ctx.text_advance(t, size)
+        });
+        let pen = [self.rect.x + PAD_H, self.rect.bottom() + 2.0];
+        let color = theme.clear_color.unwrap_or(ctx.theme.muted_text_color);
+        Some((text, pen, size, color))
+    }
+
+    /// Opens the list under the control.
+    fn open_list(&self) -> bool {
+        self.state.open(self.rect)
+    }
+}
+
+fn rounded(radius: f32) -> SdfKind {
+    if radius > 0.0 {
+        SdfKind::RoundedBox { radius }
+    } else {
+        SdfKind::Box
+    }
+}
+
+/// A down chevron: two segments, `s` wide.
+fn draw_chevron(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
+    let h = s * 0.5;
+    let q = s * 0.25;
+    list.push_line([c[0] - h, c[1] - q], [c[0], c[1] + q], t, col);
+    list.push_line([c[0], c[1] + q], [c[0] + h, c[1] - q], t, col);
+}
+
+/// A plus: two segments.
+fn draw_plus(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
+    let h = s * 0.4;
+    list.push_line([c[0] - h, c[1]], [c[0] + h, c[1]], t, col);
+    list.push_line([c[0], c[1] - h], [c[0], c[1] + h], t, col);
+}
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> DrawControl for EditableDropdown<V> {
+    fn draw(&self, list: &mut DrawList, ctx: &DrawContext) {
+        let theme = ctx.theme.editable_label;
+        self.last.set(theme);
+        let parts = self.parts(&theme);
+        let font_size = ctx.font_size(self.font_size);
+        let line_box_h = font_size * LINE_BOX_RATIO;
+        let muted = ctx.theme.muted_text_color;
+        let placeholder_col = theme.placeholder_color.unwrap_or(muted);
+        let s = theme.icon_size;
+        let t = theme.icon_thickness;
+        let field = parts.field;
+        let pen_y = field.y + (field.h - line_box_h) * 0.5;
+
+        if self.state.is_editing() {
+            self.edit_field(&theme, field).draw(list, ctx);
+            if self.state.draft().is_some_and(|d| d.is_empty()) {
+                ctx.draw_text(
+                    list,
+                    &self.placeholder,
+                    [field.x + PAD_H, pen_y],
+                    font_size,
+                    placeholder_col,
+                );
+            }
+            if let Some(cancel) = parts.cancel {
+                let col = theme.clear_color.unwrap_or(muted);
+                draw_x(list, cancel.center(), s, t, col);
+            }
+            if let Some(check) = parts.button {
+                let col = if self.draft_is_blank() {
+                    placeholder_col
+                } else {
+                    theme.confirm_color.unwrap_or(ctx.theme.accent_color)
+                };
+                draw_check(list, check.center(), s, t, col);
+            }
+            if let Some((text, pen, size, color)) = self.note_run(ctx) {
+                ctx.draw_text(list, &text, pen, size, color);
+            }
+            return;
+        }
+
+        let radius = ctx.theme.corner_radius;
+        list.push(SdfInstance {
+            kind: rounded(radius),
+            position: field.pos(),
+            size: field.size(),
+            color: theme.field_bg,
+            anim: 0,
+        });
+        if theme.field_border_thickness > 0.0 {
+            list.push(SdfInstance {
+                kind: SdfKind::Outline {
+                    radius,
+                    thickness: theme.field_border_thickness,
+                },
+                position: field.pos(),
+                size: field.size(),
+                color: theme.field_border,
+                anim: 0,
+            });
+        }
+        let chevron = [field.right() - FIELD_PAD - s * 0.5, field.center()[1]];
+        let (text, col) = match self.state.selected() {
+            Some((label, _)) => (label, ctx.text_color(self.text_color)),
+            None => (self.empty_text.clone(), muted),
+        };
+        let room = (chevron[0] - s * 0.5 - PAD_H - (field.x + FIELD_PAD)).max(0.0);
+        let shown = cut_to_fit(&text, room, |t| ctx.text_advance(t, font_size));
+        if ctx.text_advance(&shown, font_size) <= room {
+            ctx.draw_text(list, &shown, [field.x + FIELD_PAD, pen_y], font_size, col);
+        }
+        draw_chevron(list, chevron, s, t, theme.pencil_color.unwrap_or(muted));
+        if let Some(plus) = parts.button {
+            let col = theme.confirm_color.unwrap_or(ctx.theme.accent_color);
+            draw_plus(list, plus.center(), s, t, col);
+        }
+        if ctx.state.contains(NodeState::FOCUSED) {
+            draw_glowing_ring(list, self.rect, &GlowRingStyle::default(), &ctx.theme);
+        }
+    }
+}
+
+impl<V: Clone + PartialEq + Send + Sync + 'static> HostedControl for EditableDropdown<V> {
+    fn default_flags(&self) -> NodeFlags {
+        NodeFlags::FOCUSABLE
+    }
+
+    /// A drag in the edit moves its cursor, not a scroll pane.
+    fn claims_drag(&self, part: ControlPart) -> bool {
+        part == Self::EDIT && self.state.is_editing()
+    }
+
+    fn bounds(&self) -> Rect {
+        self.rect
+    }
+
+    fn hit_test(&self, pos: [f32; 2]) -> Option<(ControlPart, f32)> {
+        if !self.rect.contains(pos) {
+            return None;
+        }
+        let parts = self.parts(&self.last.get());
+        let editing = self.state.is_editing();
+        let part = if parts.button.is_some_and(|b| b.contains(pos)) {
+            if editing { Self::CONFIRM } else { Self::ADD }
+        } else if parts.cancel.is_some_and(|c| c.contains(pos)) {
+            Self::CANCEL
+        } else if parts.field.contains(pos) {
+            if editing { Self::EDIT } else { Self::FIELD }
+        } else {
+            ControlPart::Body
+        };
+        Some((part, self.rect.normalized_x(pos[0])))
+    }
+
+    fn handle_mouse(&self, event: &MouseEvent, ctx: &EventContext) -> Option<ControlAction> {
+        let part = ctx.part;
+        let editing = self.state.is_editing();
+        let activated = Some(ControlAction::Activated { part });
+        let click = matches!(
+            *event,
+            MouseEvent::Click {
+                button: MouseButton::Left,
+                ..
+            }
+        );
+        match *event {
+            _ if click && !editing && part == Self::ADD => {
+                let has_add = self.state.callbacks().add.is_some();
+                if !has_add {
+                    return None;
+                }
+                self.state.begin_add();
+                activated
+            }
+            _ if click && !editing && part == Self::FIELD => self
+                .open_list()
+                .then_some(ControlAction::Activated { part }),
+            _ if click && part == Self::CONFIRM => {
+                if self.draft_is_blank() {
+                    return None;
+                }
+                self.state.confirm();
+                activated
+            }
+            _ if click && part == Self::CANCEL => {
+                self.state.cancel();
+                activated
+            }
+            MouseEvent::Down { .. } | MouseEvent::Click { .. } | MouseEvent::Drag { .. }
+                if editing && part == Self::EDIT =>
+            {
+                let action = self.last_edit_field().handle_mouse(event, ctx);
+                if action.is_some() {
+                    // The cursor moved: drawn anew, the note kept.
+                    self.state.bump();
+                }
+                action
+            }
+            _ => None,
+        }
+    }
+
+    fn handle_keyboard(&self, event: &KeyboardEvent, ctx: &EventContext) -> Option<ControlAction> {
+        if !event.is_down() {
+            return None;
+        }
+        let key = event.key();
+        if !self.state.is_editing() {
+            if let Some(Key::Enter | Key::Space) = key
+                && self.open_list()
+            {
+                return Some(ControlAction::Activated { part: Self::FIELD });
+            }
+            return None;
+        }
+        match key {
+            Some(Key::Enter) => {
+                self.state.confirm();
+                Some(ControlAction::Activated {
+                    part: Self::CONFIRM,
+                })
+            }
+            Some(Key::Escape | Key::Back) => {
+                self.state.cancel();
+                Some(ControlAction::Activated { part: Self::CANCEL })
+            }
+            _ => {
+                let draft = self.state.draft_state();
+                let (text, cursor) = (draft.text(), draft.cursor());
+                let action = self.last_edit_field().handle_keyboard(event, ctx);
+                if draft.text() != text {
+                    self.state.draft_changed();
+                } else if draft.cursor() != cursor {
+                    self.state.bump();
+                }
+                action
+            }
+        }
+    }
+
+    /// Losing the focus while editing (the router's Escape, a press
+    /// elsewhere, Tab) cancels.
+    fn handle_focus(&self, event: FocusEvent) {
+        if event == FocusEvent::Lost {
+            self.state.cancel();
+        }
+    }
+}
+
+/// The selected value; `V::default()` with no items.
+impl<V: Clone + PartialEq + Default + Send + Sync + 'static> ReadValue<V> for EditableDropdown<V> {
+    fn read_value(&self) -> V {
+        self.state.selected().map(|(_, v)| v).unwrap_or_default()
     }
 }
 

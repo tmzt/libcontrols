@@ -55,7 +55,7 @@ pub use drawer::{
 };
 pub use ease::{CubicBezier, hermite_ease};
 pub use edit::{Edit, EditState};
-pub use editable_dropdown::{DropdownEdit, EditableDropdownState};
+pub use editable_dropdown::{DropdownEdit, EditableDropdown, EditableDropdownState};
 pub use editable_label::{
     EditableLabel, EditableLabelEvent, EditableLabelOptions, EditableLabelParts,
     EditableLabelResolved, EditableLabelState, EditableLabelTheme,

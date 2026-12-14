@@ -528,7 +528,7 @@ fn at(c: [f32; 2], s: f32, dx: f32, dy: f32) -> [f32; 2] {
 }
 
 /// A pencil pointing down-left: six segments.
-fn draw_pencil(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
+pub(crate) fn draw_pencil(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
     let h = std::f32::consts::FRAC_1_SQRT_2;
     let w = 0.16;
     // n: across the body (down-right); the body runs from top-right down-left.
@@ -546,14 +546,14 @@ fn draw_pencil(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) 
 }
 
 /// A check mark: two segments.
-fn draw_check(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
+pub(crate) fn draw_check(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
     let knee = at(c, s, -0.10, 0.30);
     list.push_line(at(c, s, -0.38, 0.02), knee, t, col);
     list.push_line(knee, at(c, s, 0.38, -0.30), t, col);
 }
 
 /// An X: two segments.
-fn draw_x(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
+pub(crate) fn draw_x(list: &mut DrawList, c: [f32; 2], s: f32, t: f32, col: [f32; 4]) {
     list.push_line(at(c, s, -0.30, -0.30), at(c, s, 0.30, 0.30), t, col);
     list.push_line(at(c, s, -0.30, 0.30), at(c, s, 0.30, -0.30), t, col);
 }
