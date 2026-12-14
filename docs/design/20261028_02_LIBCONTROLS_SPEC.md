@@ -1405,3 +1405,81 @@ This adds a section 6.6a after 6.6; no earlier text is replaced.
     Left or Up and Right or Down step, Enter or Space activate. A step that
     moves nothing answers `None`.
   - `ReadValue<Option<V>>` reads the selected value.
+
+## Amendment — 2026-12-13 22:29 EST: EditableDropdown and ConfirmModal (new sections 6.22 and 6.23)
+
+From `docs/design/20261213_01_EDITABLE_DROPDOWN_PLAN.md`, released as 0.14.4,
+with the departures in `CHANGES.md` (2026-12-13). This adds sections 6.22
+and 6.23; no earlier text is replaced.
+
+### 6.22 EditableDropdown (`src/editable_dropdown.rs`)
+- **`EditableDropdownState<V: Clone + PartialEq + Send + Sync + 'static>`**
+  (`Arc`) holds the `(label, value)` items, the selection, a `version`
+  that moves on every change (the items, the selection, the list opening
+  or closing, the edit, its draft and its note), the edit (`DropdownEdit::
+  Add` or `Rename(V)`, `#[non_exhaustive]`, its draft as an `EditState`
+  and a refusal's note), the callbacks, and the list. `new`, `set_items`
+  (the selection stays on its value, else the first item), `select_value`,
+  `selected`, `selected_index`, `items`, `len`, `is_empty`, `version`,
+  `is_open`, `close`, `editing`, `draft`, `set_draft` (the cursor to
+  the end, the note cleared), `confirm` (trims; an empty draft calls
+  nothing; `Ok` ends the edit, `Err(note)` keeps it with the note; a
+  rename to the same label ends it with no callback) and `cancel`.
+- **The callbacks** are `Arc<dyn Fn(..) + Send + Sync>` in the state, set by
+  the control's `on_select(Fn(&V))`, `on_add(Fn(&str) -> Result<(),
+  String>)`, `on_rename(Fn(&V, &str) -> Result<(), String>)` and
+  `on_remove(Fn(&V))`, each turning its option on. They run with none of
+  the state's locks held, inside routing or `confirm`; they may call
+  `set_items` and `select_value`. The control never changes its items.
+- **`EditableDropdown<V>`** (`#[non_exhaustive]`, `FOCUSABLE`): `state`,
+  `rect`, `placeholder` ("New name"), `empty_text` ("None"),
+  `font_size`, `text_color`; `with_placeholder`, `with_empty_text`,
+  `with_font_size`, `with_text_color`. Parts `FIELD` (`Value`), `EDIT`
+  (`NumericBox`), `ADD`, `CONFIRM`, `CANCEL` (`Custom`).
+  - Closed: the field in `EditableLabelTheme`'s `field_bg`,
+    `field_border` and `field_border_thickness`, the selected label 8 px
+    in and cut with "…", a down chevron at its right end in `pencil_color`;
+    with an add callback a + (`confirm_color`) `button_width` wide at the
+    far right. With no items it draws `empty_text` muted and does not open.
+  - A Click on the field (or Enter or Space while focused) opens the list;
+    a Click on + starts an add edit.
+  - Editing: an `Edit` over the draft with the placeholder over an empty
+    draft, an X and a check. The check is in `placeholder_color` and takes
+    no tap while the trimmed draft is empty. Enter confirms; Escape, Back,
+    the X and a lost focus cancel. A refusal's note is drawn under the
+    control at 0.85 of the font size in `clear_color`; the app leaves
+    `font_size × 1.3` px free below it.
+  - `ReadValue<V>` (for `V: Default`) reads the selected value,
+    `V::default()` with no items.
+- **`EditableDropdownList<V>`**, the list, is a `Modal` attached with
+  `Router::attach_editable_dropdown(id, state, viewport)` to the router
+  holding the modal stack; a tap on the field pushes its entry, with
+  `ModalTransition::Instant`, so it opens above a `ModalDialog` holding the
+  control. In `PopupMenuTheme`'s look, no backdrop, as wide as the
+  control, below it or above it when there is more room there, scrolling
+  (drag or wheel) when its rows do not fit. A row is the radio mark, the
+  label, a pencil with a rename callback and an X (muted) with a remove
+  callback, but no X on the only item. Each acts on its own Click, with the
+  list already closed: select moves the selection and calls select, the
+  pencil starts a rename edit, the X calls remove. An outside tap, Escape
+  or Back closes it with no callback.
+
+### 6.23 ConfirmModal (`src/confirm_modal.rs`)
+- **`ConfirmModal::new(viewport, width, title, message)`**: centred,
+  `width` clamped to the viewport less 32 px, as tall as its text: inside
+  16 px padding the title (1.15 × the font size, drawn bold by a second
+  pass 0.6 px right), 8 px, the message (`LabelWrap::Word`), 16 px, and a
+  row of two buttons 42 px tall, each half the width less 4 px: Cancel left,
+  the confirming button right. It is a `ModalDialog` and is laid out again
+  at draw for the draw context's measures.
+- `with_confirm_text` ("OK"), `with_cancel_text` ("Cancel"),
+  `destructive(bool)` (the confirming button in `destructive_color`, else
+  `accent_color`), `on_answer(Fn(bool))`, `with_options`.
+- **The answer** is given once: true for the confirming button or Enter;
+  false for Cancel, an outside tap, Back, Escape or the app closing it.
+  It has a backdrop. The app pushes it with `push_modal`, or
+  `push_modal_with(.., ModalTransition::Instant)` to open and close at once.
+- **`ConfirmModalOptions`** (`#[non_exhaustive]`, a setter each):
+  `card_bg` (`[0.10, 0.13, 0.18, 0.98]`), `button_bg` (`[0.18, 0.22,
+  0.30, 1.0]`), `destructive_color` (`[0.62, 0.16, 0.14, 1.0]`),
+  `corner_radius` (12), `font_size` (the theme's). There is no theme field.
