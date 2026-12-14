@@ -5,6 +5,7 @@
 pub mod arrow_label;
 pub mod button;
 pub mod choice_label;
+pub mod confirm_modal;
 pub mod control;
 pub mod copy_label;
 pub mod drawer;
@@ -46,6 +47,7 @@ pub use button::{
     Button, ButtonContainer, ButtonDisplay, ButtonPart, ButtonPartKind, ButtonState, ICON_GAP,
 };
 pub use choice_label::{ChoiceLabel, ChoiceState};
+pub use confirm_modal::{ConfirmModal, ConfirmModalOptions};
 pub use control::{Control, HostedControl};
 pub use copy_label::{CopyLabel, CopyLabelState};
 pub use drawer::{
