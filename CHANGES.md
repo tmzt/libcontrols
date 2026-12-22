@@ -768,3 +768,22 @@ callback. Additive, released as 0.14.4.
 - **The note** is drawn 2 px under the control, 4 px in, cut to the
   control's width less 8 px. A click that only moves the edit's cursor
   moves the version and keeps the note.
+
+## 2026-12-22 15:40 EST — libmsdf 0.8.0 (screen tiles): libcontrols moves, as 0.15.0
+
+Plan: libmsdf's `docs/design/20261212_01_FRAME_COST_PLAN.md` (In
+implementation), step 8: "0.8.0 ..., then libcontrols' release on it, then
+Felt". libmsdf 0.8.0 was released on 2026-12-13, and this move had not been
+made; the owner asked on 2026-12-22 for Felt to be migrated, which needs
+libcontrols on 0.8.0 first, since Felt links the one libmsdf revision
+libcontrols pins.
+
+- libmsdf moves from rev 97b0f07 (0.7.0) to e75b676 (tag v0.8.0), in both
+  `[dependencies]` and `[dev-dependencies]`. libcontrols' own code does
+  not change: every `SdfFrame` field and renderer call it uses is the same.
+- A new libmsdf minor version, so 0.15.0 and **Breaking** under Rule 5.5.
+- `tests/scrollbar.rs`'s recorded hashes of a pane's draw list are
+  re-recorded: 0.8.0's `DrawList` adds `instance_text` and
+  `pending_text` to its Debug text after the commands. With those two
+  fields removed, both recordings match the old ones byte for byte (7807
+  and 8669 bytes, the old hashes), so no drawing changed.
