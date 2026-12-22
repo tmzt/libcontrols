@@ -1,6 +1,6 @@
 [package]
 name = "libcontrols"
-version = "0.14.4"
+version = "0.15.0"
 edition = "2024"
 license = "MIT"
 description = "UI controls (labels, buttons, sliders, radios, option grids, panels, dialogs) drawn as MSDF primitives and owned by a persistent router"
@@ -15,7 +15,7 @@ markdown = []
 cmark = ["markdown", "dep:pulldown-cmark"]
 
 [dependencies]
-libmsdf = { git = "https://github.com/tmzt/libmsdf", rev = "97b0f07581efde67ef548a901ff2927d2e43095e" }
+libmsdf = { git = "https://github.com/tmzt/libmsdf", rev = "e75b676b8d4971d9f0b2b766bc5395ccbaf1fa36" }
 wgpu = "30.0.1"
 bytemuck = { version = "1", features = ["derive"] }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
@@ -26,7 +26,7 @@ log = "0.4"
 [dev-dependencies]
 # The bundled Roboto with the Material Symbols subset, for the button icon
 # tests' drawn runs (docs/design/20261127_02_BUTTON_ICONS_PLAN.md).
-libmsdf = { git = "https://github.com/tmzt/libmsdf", rev = "97b0f07581efde67ef548a901ff2927d2e43095e", features = ["font-apache-roboto-msymbols", "shaper"] }
+libmsdf = { git = "https://github.com/tmzt/libmsdf", rev = "e75b676b8d4971d9f0b2b766bc5395ccbaf1fa36", features = ["font-apache-roboto-msymbols", "shaper"] }
 naga = { version = "30.0.1", features = ["wgsl-in"] }
 pollster = "0.4"
 png = "0.17"

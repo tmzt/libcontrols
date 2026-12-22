@@ -641,3 +641,13 @@ Editable dropdown and confirm modal
   buttons answered once through a callback, and `ConfirmModalOptions`
   (`#[non_exhaustive]`: `card_bg`, `button_bg`, `destructive_color`,
   `corner_radius`, `font_size`).
+
+## 0.15.0 — 2026-12-22 (this commit, tag v0.15.0)
+
+libmsdf 0.8.0, screen tiles (libmsdf's
+`docs/design/20261212_01_FRAME_COST_PLAN.md`, step 8).
+
+- **Breaking**: the libmsdf dependency moves from 0.7.0 (rev 97b0f07) to
+  0.8.0 (rev e75b676, tag v0.8.0). Every app that links libcontrols takes
+  libmsdf 0.8.0 with it and must name the same revision. libcontrols' own
+  API does not change.

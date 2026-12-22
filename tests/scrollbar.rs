@@ -561,13 +561,17 @@ fn a_pane_without_a_scrollbar_draws_exactly_as_at_0_10_3() {
     });
     router.advance(0.2);
     let second = format!("{:?}", render(&router));
+    // Re-recorded for libmsdf 0.8.0, whose `DrawList` adds `instance_text`
+    // and `pending_text` to its Debug text after the commands. With those two
+    // fields removed, both recordings are the 0.10.3 ones byte for byte
+    // (7807 and 8669 bytes, the hashes this test held before).
     assert_eq!(
         (first.len(), fnv(&first)),
-        (7807, 7_688_348_455_939_836_137)
+        (8000, 4_708_562_649_357_942_059)
     );
     assert_eq!(
         (second.len(), fnv(&second)),
-        (8669, 18_132_709_946_540_164_852)
+        (8880, 4_521_511_282_880_000_650)
     );
 }
 
